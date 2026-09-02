@@ -1,0 +1,79 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: noco_admin
+      POSTGRES_PASSWORD: noco_password_dev
+      POSTGRES_DB: noco_ads
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - noco_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U noco_admin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - noco_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://noco_admin:noco_password_dev@postgres:5432/noco_ads
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - noco_network
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+    command: pnpm dev
+
+  frontend:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:3001
+      DATABASE_URL: postgresql://noco_admin:noco_password_dev@postgres:5432/noco_ads
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - noco_network
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+    command: pnpm dev
+
+volumes:
+  postgres_data:
+
+networks:
+  noco_network:
+    driver: bridge

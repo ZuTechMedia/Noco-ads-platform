@@ -1,0 +1,19 @@
+{
+  "name": "noco-ads-platform",
+  "version": "1.0.0",
+  "description": "Enterprise EDDM advertising platform",
+  "private": true,
+  "workspaces": ["server", "web", "shared"],
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "lint": "pnpm -r run lint",
+    "format": "pnpm -r run format",
+    "type-check": "pnpm -r run type-check"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  }
+}

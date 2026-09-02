@@ -1,0 +1,29 @@
+{
+  "_comment": "EDDM zone definitions. Fill in with real USPS carrier-route data from https://eddm.usps.com/eddm/customer/routeSearch.action before using this for zone assignment. zip_codes is a quick-start fallback; route_ids is the accurate mapping if you have it.",
+  "zones": [
+    {
+      "name": "Old Town Dispatch",
+      "description": "Downtown historic district",
+      "zip_codes": [],
+      "route_ids": []
+    },
+    {
+      "name": "Ram Roundup",
+      "description": "CSU campus area",
+      "zip_codes": [],
+      "route_ids": []
+    },
+    {
+      "name": "Foothills Flyer",
+      "description": "West Fort Collins",
+      "zip_codes": [],
+      "route_ids": []
+    },
+    {
+      "name": "Harmony Herald",
+      "description": "South Fort Collins / Harmony corridor",
+      "zip_codes": [],
+      "route_ids": []
+    }
+  ]
+}
