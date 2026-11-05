@@ -11,12 +11,16 @@ data enrichment pipeline that feeds it. Two parts living in one repo:
 
 ## Status
 
-Enrichment pipeline: no accounts or Make.com scenario built yet — see
-[docs/setup-checklist.md](docs/setup-checklist.md).
+Enrichment pipeline: accounts, API keys, Airtable base, and the Make.com scenario
+(Airtable trigger → Google Places → Hunter.io → OpenAI categorization → zone lookup →
+Airtable write) are built and tested end to end on a few records. Not yet done: set the
+`Input` record to Enriched after processing, error handling, data quality score, and
+turning the scenario on. Details in [docs/setup-checklist.md](docs/setup-checklist.md).
 
-Platform: monorepo scaffold only (no `pnpm install` run yet — Node.js/pnpm
-aren't installed on this machine). Nothing runs yet; see
-[docs/SETUP.md](docs/SETUP.md).
+Platform: monorepo scaffold boots locally (`pnpm dev` serves the web app on :3000 and
+the API `/health` on :3001). No auth, database schema, or real routes yet, and
+Docker Compose hasn't been tested. Building this out is on hold until the enrichment
+pipeline is in regular use; see [docs/SETUP.md](docs/SETUP.md).
 
 ## Stack
 
@@ -25,8 +29,8 @@ aren't installed on this machine). Nothing runs yet; see
 - **Airtable** — data storage (`Input` and `Enriched Data` tables)
 - **Google Maps Places + Geocoding API** — address/phone/website/rating lookup
 - **Hunter.io** — email discovery
-- **OpenAI** — business categorization
-- **Zone assignment** — deterministic, not AI-guessed (see below)
+- **OpenAI** — business categorization (GPT-4.1 mini, returns category + sub-category as JSON)
+- **Zone assignment** — deterministic zip lookup via a Make.com Data Store (`zone-lookup`), not AI-guessed (see below)
 
 **Platform**
 - **server/** — Express, Drizzle ORM (Postgres), LangChain agents, Stripe, Resend, S3
@@ -37,15 +41,18 @@ aren't installed on this machine). Nothing runs yet; see
 
 The original setup doc (from Dad) had a few issues worth knowing before building:
 
-1. **Clearbit** was acquired by HubSpot and folded into "Breeze Intelligence" — the
-   standalone self-serve API signup this doc assumes may not exist anymore. Confirm
-   you can actually get an API key before wiring it in.
+1. **Clearbit is dropped, confirmed.** Checked clearbit.com directly (2026-09-16) —
+   it's fully absorbed into HubSpot now, no self-serve signup exists anymore, only
+   "customer login." Don't build around it; rely on Google + Hunter.io for now.
 2. **Zone assignment must not be LLM-guessed.** Asking GPT to guess which EDDM zone
    an address falls in (Old Town / Ram Roundup / Foothills / Harmony) is unreliable —
    it doesn't know Fort Collins street-level geography. EDDM zones should come from
    actual USPS carrier route boundaries (via the [USPS EDDM tool](https://eddm.usps.com/eddm/customer/routeSearch.action)),
    mapped to zip codes or lat/lng bounds, and looked up deterministically. See
-   `config/zones.json`.
+   `config/zones.json` (one zone per zip, approved 2026-10-12, zip-level only) and
+   `config/fort-collins-eddm-routes.json` (real route data pulled 2026-09-16).
+   Known limit: Old Town Square sits on the 80521/80524 boundary, so some west-of-College
+   downtown businesses land in Ram Roundup. Refine to route-level later if it matters.
 3. **Facebook Graph `pages/search`** requires an approved Facebook App with specific
    permissions — it won't work as a bare HTTP call with just an access token.
 4. **Apollo.io people-search API** is generally paid-plan only; free tier is UI-based.
@@ -56,6 +63,8 @@ The original setup doc (from Dad) had a few issues worth knowing before building
 - `server/`, `web/`, `shared/` — the pnpm monorepo (platform code)
 - `docs/setup-checklist.md` — enrichment pipeline build checklist (Make.com scenario, Airtable schema, API keys)
 - `docs/SETUP.md`, `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/AGENTS.md`, `docs/API.md` — platform docs
-- `config/zones.json` — EDDM zone → zip code / boundary mapping (fill in with real USPS route data)
+- `config/zones.json` — EDDM zone → zip code mapping (one zone per zip; mirrors the Make.com `zone-lookup` Data Store)
+- `config/fort-collins-eddm-routes.json` — real carrier-route data pulled from USPS (2026-09-16)
+- `config/business-categories.json` — Google place type → category table; unused for now (OpenAI does categorization), kept as a possible free pre-filter
 - `docker-compose.yml` — local Postgres/Redis/backend/frontend
 - `.env.example` — every API key/env var this project needs (never commit real keys)

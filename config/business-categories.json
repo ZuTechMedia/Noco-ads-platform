@@ -1,0 +1,50 @@
+{
+  "_comment": "Maps Google Places 'types' values (returned free by the Place Details call, Module 3) to the 10 outreach categories, so Make.com can categorize businesses deterministically instead of paying for an OpenAI call. Google returns an array of types per place; look up each one against this table and take the first match. Types not listed here fall into 'fallback', or 'exclude' for places that aren't real ad prospects (government, religious, transit).",
+  "fallback": "Uncategorized",
+  "exclude_types": [
+    "point_of_interest", "establishment", "premise", "subpremise",
+    "local_government_office", "city_hall", "courthouse", "police", "fire_station",
+    "post_office", "embassy",
+    "church", "mosque", "synagogue", "hindu_temple",
+    "airport", "bus_station", "train_station", "transit_station", "subway_station",
+    "light_rail_station", "taxi_stand", "cemetery"
+  ],
+  "categories": {
+    "Restaurant": [
+      "restaurant", "cafe", "bar", "bakery", "meal_takeaway", "meal_delivery", "night_club"
+    ],
+    "Retail": [
+      "store", "clothing_store", "shoe_store", "jewelry_store", "furniture_store",
+      "home_goods_store", "electronics_store", "hardware_store", "book_store",
+      "bicycle_store", "pet_store", "shopping_mall", "supermarket",
+      "convenience_store", "department_store", "florist", "liquor_store", "drugstore"
+    ],
+    "Professional Services": [
+      "lawyer", "accounting", "insurance_agency", "travel_agency", "storage",
+      "laundry", "funeral_home", "bank", "atm"
+    ],
+    "Health & Wellness": [
+      "doctor", "dentist", "hospital", "pharmacy", "physiotherapist", "spa",
+      "gym", "beauty_salon", "hair_care", "veterinary_care", "health"
+    ],
+    "Home Services": [
+      "plumber", "electrician", "roofing_contractor", "painter", "locksmith",
+      "moving_company", "general_contractor"
+    ],
+    "Technology": [],
+    "Education": [
+      "school", "primary_school", "secondary_school", "university", "library"
+    ],
+    "Entertainment": [
+      "movie_theater", "bowling_alley", "amusement_park", "casino", "art_gallery",
+      "museum", "stadium", "tourist_attraction", "park", "zoo", "aquarium",
+      "campground", "rv_park", "movie_rental"
+    ],
+    "Automotive": [
+      "car_dealer", "car_rental", "car_repair", "car_wash", "gas_station", "parking"
+    ],
+    "Real Estate": [
+      "real_estate_agency"
+    ]
+  }
+}
