@@ -1,5 +1,9 @@
 # Architecture
 
+This document describes the scaffold in `apps/enrichment-pipeline`. The
+production website lives in `apps/website` and deploys from the Origin repo
+`chuck-gvlpv/NOCO-ads-platform`, not from this scaffold.
+
 ## Monorepo layout
 
 - `server/` — Express API, Drizzle ORM (Postgres), LangChain agents

@@ -1,0 +1,632 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("MIGRATE_URL")
+}
+
+enum MarketStatus {
+  ACTIVE
+  PLANNED
+}
+
+enum IssueStatus {
+  OPEN
+  LOCKED
+  MAILED
+}
+
+enum PlacementStatus {
+  HELD
+  PAID
+  RELEASED
+}
+
+enum Side {
+  FRONT
+  BACK
+}
+
+enum CellPart {
+  FULL
+  TOP
+  BOTTOM
+}
+
+enum ProductSplit {
+  FULL
+  HALF
+}
+
+enum PaymentKind {
+  DEPOSIT
+  BALANCE
+  SUBSCRIPTION
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+  REFUNDED
+}
+
+enum AdvertiserStatus {
+  ACTIVE
+  PAUSED
+}
+
+enum UserRole {
+  SUPERADMIN
+  TENANT_ADMIN
+  ADVERTISER
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  WON
+  LOST
+}
+
+enum EventType {
+  SCAN
+  PAGE_VIEW
+  CALL_CLICK
+  WEBSITE_CLICK
+  DIRECTION_CLICK
+}
+
+enum EmailKind {
+  MAGIC_LINK
+  WEEKLY_REPORT
+  MONTHLY_REPORT
+  CONTACT
+  RECEIPT
+  ONBOARDING
+  CREATIVE
+  APPROVAL
+  SOCIAL
+}
+
+enum OnboardingStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum EmailStatus {
+  PREVIEW
+  SENT
+  FAILED
+}
+
+enum WaitlistStatus {
+  WAITING
+  PROMOTED
+  CANCELLED
+}
+
+model Tenant {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  legalName       String
+  hubDomain       String   @unique
+  tagline         String
+  description     String
+  regionLabel     String
+  primaryColor    String
+  deepColor       String
+  accentColor     String
+  paperColor      String
+  inkColor        String
+  mutedColor      String
+  italicColor     String
+  statColor       String
+  contactEmail    String   @default("")
+  contactPhone    String   @default("")
+  ownerEmail      String   @default("")
+  depositCents    Int
+  breakEvenSlots  Int      @default(9)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  markets         Market[]
+  categories      Category[]
+  users           User[]
+  leads           Lead[]
+  advertisers       Advertiser[]
+  emails            EmailMessage[]
+  categoryRequests CategoryRequest[]
+  onboardings     Onboarding[]
+  brandProfiles   BrandProfile[]
+  socialPackages  SocialPackage[]
+  revisions       CreativeRevision[]
+}
+
+model Market {
+  id             String       @id @default(cuid())
+  tenantId       String
+  slug           String
+  name           String
+  domain         String?      @unique
+  tagline        String
+  description    String
+  city           String
+  state          String       @default("CO")
+  status         MarketStatus @default(PLANNED)
+  themeKey       String
+  primaryColor   String
+  deepColor      String
+  accentColor    String
+  paperColor     String
+  inkColor       String
+  mutedColor     String
+  italicColor    String
+  statColor      String
+  zips           String[]
+  carrierRoutes  Json
+  householdCount Int
+  householdNote  String
+  slotConfig     Json
+  printLeadDays  Int          @default(14)
+  sortOrder      Int          @default(0)
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  categories     MarketCategory[]
+  products       AdProduct[]
+  issues         Issue[]
+  advertisers    Advertiser[]
+  leads          Lead[]
+  waitlist         WaitlistEntry[]
+  categoryRequests CategoryRequest[]
+  createdAt        DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([tenantId, slug])
+  @@index([tenantId])
+}
+
+model Category {
+  id          String             @id @default(cuid())
+  tenantId    String
+  slug        String
+  name        String
+  description String
+  groupName   String             @default("")
+  ltvScore    Int                @default(0)
+  active      Boolean            @default(true)
+  sortOrder   Int
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  markets     MarketCategory[]
+  placements  PlacementCategory[]
+  waitlist    WaitlistEntry[]
+  conflicts   CategoryConflict[] @relation("ConflictLeft")
+  conflictOf  CategoryConflict[] @relation("ConflictRight")
+
+  @@unique([tenantId, slug])
+  @@index([tenantId])
+}
+
+model CategoryConflict {
+  tenantId   String
+  categoryId String
+  otherId    String
+  category   Category @relation("ConflictLeft", fields: [categoryId], references: [id], onDelete: Cascade)
+  other      Category @relation("ConflictRight", fields: [otherId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, otherId])
+  @@index([tenantId])
+}
+
+enum CategoryRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+model CategoryRequest {
+  id           String                @id @default(cuid())
+  tenantId     String
+  marketId     String?
+  businessName String
+  contactName  String                @default("")
+  email        String
+  categoryName String
+  note         String                @default("")
+  status       CategoryRequestStatus @default(PENDING)
+  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  market       Market?               @relation(fields: [marketId], references: [id], onDelete: SetNull)
+  createdAt    DateTime              @default(now())
+
+  @@index([tenantId, status])
+}
+
+model MarketCategory {
+  tenantId   String
+  marketId   String
+  categoryId String
+  enabled    Boolean  @default(true)
+  sortOrder  Int
+  market     Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([marketId, categoryId])
+  @@index([tenantId])
+}
+
+model AdProduct {
+  id             String       @id @default(cuid())
+  tenantId       String
+  marketId       String
+  key            String
+  name           String
+  priceCents     Int
+  categoryCount  Int
+  cellSpan       Int
+  split          ProductSplit
+  widthIn                 Float
+  heightIn                Float
+  active                  Boolean      @default(true)
+  sortOrder               Int          @default(0)
+  stripeProductId         String?
+  stripePriceId           String?
+  stripeRecurringPriceId  String?
+  market                  Market       @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  placements              Placement[]
+
+  @@unique([marketId, key])
+  @@index([tenantId])
+}
+
+model Issue {
+  id            String      @id @default(cuid())
+  tenantId      String
+  marketId      String
+  year          Int
+  month         Int
+  status        IssueStatus @default(OPEN)
+  printDeadline DateTime
+  dropDate      DateTime
+  market        Market      @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  placements    Placement[]
+  createdAt     DateTime    @default(now())
+
+  @@unique([marketId, year, month])
+  @@index([tenantId])
+}
+
+model Advertiser {
+  id                 String           @id @default(cuid())
+  tenantId           String
+  marketId           String
+  userId             String
+  businessName       String
+  contactName        String
+  email              String
+  phone              String
+  website            String           @default("")
+  address            String           @default("")
+  offer              String           @default("")
+  description        String           @default("")
+  callTrackingNumber String           @default("")
+  isDemo             Boolean          @default(false)
+  status             AdvertiserStatus @default(ACTIVE)
+  tenant             Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  market             Market           @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placements         Placement[]
+  brandProfile       BrandProfile?
+  createdAt          DateTime         @default(now())
+
+  @@index([tenantId, marketId])
+  @@index([tenantId, email])
+}
+
+model Placement {
+  id           String            @id @default(cuid())
+  tenantId     String
+  issueId      String
+  marketId     String
+  productId    String
+  advertiserId String
+  status       PlacementStatus   @default(HELD)
+  priceCents   Int
+  depositCents Int
+  depositPaid  Boolean           @default(false)
+  balancePaid  Boolean           @default(false)
+  subscribed   Boolean           @default(false)
+  heldUntil    DateTime?
+  side         Side
+  anchorCol    Int
+  anchorRow    Int
+  issue        Issue             @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  product      AdProduct         @relation(fields: [productId], references: [id])
+  advertiser   Advertiser        @relation(fields: [advertiserId], references: [id], onDelete: Cascade)
+  occupancies  Occupancy[]
+  categories   PlacementCategory[]
+  payments     Payment[]
+  creative      Creative?
+  trackingLink  TrackingLink?
+  onboarding    Onboarding?
+  socialPackage SocialPackage?
+  createdAt     DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([tenantId, issueId])
+  @@index([tenantId, marketId, status])
+}
+
+model Occupancy {
+  id          String    @id @default(cuid())
+  tenantId    String
+  issueId     String
+  placementId String
+  side        Side
+  col         Int
+  row         Int
+  part        CellPart
+  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+
+  @@unique([issueId, side, col, row, part])
+  @@index([tenantId])
+  @@index([placementId])
+}
+
+model PlacementCategory {
+  placementId String
+  categoryId  String
+  tenantId    String
+  issueId     String
+  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  category    Category  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@id([placementId, categoryId])
+  @@unique([issueId, categoryId])
+  @@index([tenantId])
+}
+
+model Payment {
+  id                      String        @id @default(cuid())
+  tenantId                String
+  placementId             String
+  advertiserId            String
+  kind                    PaymentKind
+  amountCents             Int
+  status                  PaymentStatus @default(PENDING)
+  manual                  Boolean       @default(false)
+  stripeCheckoutSessionId String?
+  stripePaymentIntentId   String?
+  stripeSubscriptionId    String?
+  placement               Placement     @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  @@index([tenantId])
+  @@index([stripeCheckoutSessionId])
+  @@index([stripePaymentIntentId])
+}
+
+model Creative {
+  id               String    @id @default(cuid())
+  tenantId         String
+  placementId      String    @unique
+  advertiserId     String
+  headline         String
+  body             String    @default("")
+  offer            String    @default("")
+  phone            String    @default("")
+  website          String    @default("")
+  logoKey          String?
+  photoKey         String?
+  approvedVariant  Int?
+  approvedBy       String?
+  lockedAt         DateTime?
+  palette          Json?
+  placement        Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  revisions        CreativeRevision[]
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model Onboarding {
+  id           String           @id @default(cuid())
+  tenantId     String
+  placementId  String           @unique
+  advertiserId String
+  status       OnboardingStatus @default(DRAFT)
+  businessName String           @default("")
+  legalName    String           @default("")
+  contactName  String           @default("")
+  email        String           @default("")
+  address      String           @default("")
+  phone        String           @default("")
+  website      String           @default("")
+  facebookUrl  String           @default("")
+  instagramUrl String           @default("")
+  tiktokUrl    String           @default("")
+  linkedinUrl  String           @default("")
+  categoryIds  String[]
+  slotKey      String           @default("")
+  offer        String           @default("")
+  logoKey      String?
+  photoKeys    String[]
+  scraped      Json?
+  invitedAt    DateTime?
+  submittedAt  DateTime?
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  placement    Placement        @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([tenantId])
+}
+
+model BrandProfile {
+  id            String     @id @default(cuid())
+  tenantId      String
+  advertiserId  String     @unique
+  colors        Json
+  fonts         Json
+  tone          String     @default("")
+  layout        String     @default("")
+  imagery       String     @default("")
+  offerStyle    String     @default("")
+  notes         String     @default("")
+  adminOverride Boolean    @default(false)
+  learned       Json
+  tenant        Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  advertiser    Advertiser @relation(fields: [advertiserId], references: [id], onDelete: Cascade)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([tenantId])
+}
+
+model CreativeRevision {
+  id         String   @id @default(cuid())
+  tenantId   String
+  creativeId String
+  author     String
+  note       String
+  variant    Int?
+  creative   Creative @relation(fields: [creativeId], references: [id], onDelete: Cascade)
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, creativeId])
+}
+
+model SocialPackage {
+  id          String    @id @default(cuid())
+  tenantId    String
+  placementId String    @unique
+  platforms   String[]
+  schedule    String    @default("")
+  caption     String    @default("")
+  zipKey      String?
+  status      String    @default("WAITING")
+  error       String    @default("")
+  emailedAt   DateTime?
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId])
+}
+
+model TrackingLink {
+  id           String          @id @default(cuid())
+  tenantId     String
+  code         String          @unique
+  placementId  String          @unique
+  advertiserId String
+  issueId      String
+  marketId     String
+  placement    Placement       @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  events       TrackingEvent[]
+  createdAt    DateTime        @default(now())
+
+  @@index([tenantId])
+}
+
+model TrackingEvent {
+  id             String       @id @default(cuid())
+  tenantId       String
+  trackingLinkId String
+  marketId       String
+  advertiserId   String
+  type           EventType
+  occurredAt     DateTime     @default(now())
+  link           TrackingLink @relation(fields: [trackingLinkId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, advertiserId, occurredAt])
+  @@index([trackingLinkId, type])
+}
+
+model User {
+  id          String      @id @default(cuid())
+  tenantId    String
+  email       String
+  name        String      @default("")
+  role        UserRole
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  advertisers Advertiser[]
+  magicLinks  MagicLink[]
+  createdAt   DateTime    @default(now())
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+}
+
+model MagicLink {
+  id        String    @id @default(cuid())
+  tenantId  String
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  @@index([tenantId])
+}
+
+model Lead {
+  id           String     @id @default(cuid())
+  tenantId     String
+  marketId     String?
+  businessName String
+  contactName  String
+  email        String
+  phone        String     @default("")
+  categoryName String     @default("")
+  status       LeadStatus @default(NEW)
+  notes        String     @default("")
+  followUpDate DateTime?
+  source       String     @default("advertise")
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  market       Market?    @relation(fields: [marketId], references: [id], onDelete: SetNull)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([tenantId, status])
+}
+
+model WaitlistEntry {
+  id           String         @id @default(cuid())
+  tenantId     String
+  marketId     String
+  categoryId   String?
+  businessName String
+  contactName  String
+  email        String
+  phone        String         @default("")
+  sizeKey      String         @default("")
+  note         String         @default("")
+  status       WaitlistStatus @default(WAITING)
+  market       Market         @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  category     Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+
+  @@index([tenantId, marketId])
+}
+
+model EmailMessage {
+  id        String      @id @default(cuid())
+  tenantId  String
+  to        String
+  subject   String
+  html      String
+  kind      EmailKind
+  status    EmailStatus
+  meta      Json?
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@index([tenantId, kind])
+}

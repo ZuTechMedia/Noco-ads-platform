@@ -1,0 +1,338 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { canAdmin, currentSession } from "@/lib/auth/guards";
+import { adminMarkPaid, adminRelease } from "@/lib/booking/service";
+import { STARTER_CATEGORIES, defaultProducts } from "@/lib/catalog";
+import { retryStoredEmail } from "@/lib/email/send";
+import { bypassDb, withTenant } from "@/lib/db";
+import { denverNoon, slugify } from "@/lib/format";
+import { DEFAULT_SLOT_CONFIG, derivedSizes, layoutFootprint, parseSlotConfig, slotConfigSchema } from "@/lib/layout/geometry";
+import { getSite } from "@/lib/tenancy/get-site";
+
+async function adminTenant() {
+  const [session, site] = await Promise.all([currentSession(), getSite()]);
+  if (!session || site.type === "unknown" || !canAdmin(session, site.tenant.id)) return null;
+  return { session, site };
+}
+
+export async function saveProduct(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const id = String(formData.get("id") || "");
+  const priceCents = Math.round(Number(formData.get("price")) * 100);
+  const categoryCount = Number(formData.get("categoryCount"));
+  if (!Number.isFinite(priceCents) || priceCents <= ctx.site.tenant.depositCents || categoryCount < 1) {
+    redirect(`/admin/markets/${formData.get("marketId")}?error=price`);
+  }
+  await withTenant(ctx.site.tenant.id, (tx) =>
+    tx.adProduct.update({ where: { id }, data: { priceCents, categoryCount, active: formData.get("active") === "on" } }),
+  );
+  redirect(`/admin/markets/${formData.get("marketId")}`);
+}
+
+export async function saveGeometry(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const marketId = String(formData.get("marketId") || "");
+  const parsed = slotConfigSchema.safeParse({
+    ...DEFAULT_SLOT_CONFIG,
+    slotWidthIn: Number(formData.get("slotWidthIn")),
+    slotHeightIn: Number(formData.get("slotHeightIn")),
+    gutterIn: Number(formData.get("gutterIn")),
+    cols: Number(formData.get("cols")),
+    rows: Number(formData.get("rows")),
+    headerHeightIn: Number(formData.get("headerHeightIn")),
+  });
+  if (!parsed.success || !layoutFootprint(parsed.data).fits) {
+    redirect(`/admin/markets/${marketId}?error=geometry`);
+  }
+  const sizes = derivedSizes(parsed.data);
+  let blocked = false;
+  await withTenant(ctx.site.tenant.id, async (tx) => {
+    const open = await tx.placement.count({ where: { marketId, tenantId: ctx.site.tenant.id, status: { in: ["HELD", "PAID"] } } });
+    if (open > 0) {
+      blocked = true;
+      return;
+    }
+    await tx.market.update({ where: { id: marketId }, data: { slotConfig: parsed.data } });
+    const products = await tx.adProduct.findMany({ where: { marketId, tenantId: ctx.site.tenant.id } });
+    for (const product of products) {
+      const size = product.key === "half" ? sizes.half : product.key === "double" ? sizes.double : sizes.standard;
+      await tx.adProduct.update({ where: { id: product.id }, data: { widthIn: size.widthIn, heightIn: size.heightIn } });
+    }
+  });
+  redirect(blocked ? `/admin/markets/${marketId}?error=geometry` : `/admin/markets/${marketId}`);
+}
+
+export async function createMarket(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const name = String(formData.get("name") || "").trim();
+  const domain = String(formData.get("domain") || "").trim().toLowerCase();
+  const city = String(formData.get("city") || "").trim();
+  if (name.length < 2 || !domain.includes(".")) redirect("/admin/markets?error=1");
+  const slug = slugify(name);
+  const market = await withTenant(ctx.site.tenant.id, async (tx) => {
+    const created = await tx.market.create({
+      data: {
+        tenantId: ctx.site.tenant.id,
+        slug,
+        name,
+        domain,
+        status: "ACTIVE",
+        themeKey: "hub",
+        tagline: `${city} neighborhood postcard`,
+        description: `${name} is a market of ${ctx.site.tenant.name}.`,
+        city,
+        primaryColor: ctx.site.tenant.primaryColor,
+        deepColor: ctx.site.tenant.deepColor,
+        accentColor: ctx.site.tenant.accentColor,
+        paperColor: ctx.site.tenant.paperColor,
+        inkColor: ctx.site.tenant.inkColor,
+        mutedColor: ctx.site.tenant.mutedColor,
+        italicColor: ctx.site.tenant.italicColor,
+        statColor: ctx.site.tenant.statColor,
+        zips: String(formData.get("zips") || "").split(",").map((zip) => zip.trim()).filter(Boolean),
+        carrierRoutes: { verified: false, note: "Confirm routes with USPS before mailing.", routes: [] },
+        householdCount: Number(formData.get("households") || 10000),
+        householdNote: "Planning estimate. Confirm with USPS.",
+        slotConfig: DEFAULT_SLOT_CONFIG,
+      },
+    });
+    const categories = await tx.category.findMany({ where: { tenantId: ctx.site.tenant.id } });
+    for (const [index, category] of categories.entries()) {
+      await tx.marketCategory.create({ data: { tenantId: ctx.site.tenant.id, marketId: created.id, categoryId: category.id, enabled: true, sortOrder: index + 1 } });
+    }
+    for (const product of defaultProducts()) {
+      await tx.adProduct.create({
+        data: {
+          tenantId: ctx.site.tenant.id,
+          marketId: created.id,
+          key: product.key,
+          name: product.name,
+          priceCents: product.priceCents,
+          categoryCount: product.categoryCount,
+          cellSpan: product.cellSpan,
+          split: product.split,
+          widthIn: product.widthIn,
+          heightIn: product.heightIn,
+          sortOrder: product.sortOrder,
+        },
+      });
+    }
+    const now = new Date();
+    for (let offset = 1; offset <= 2; offset += 1) {
+      const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+      const drop = firstWednesday(date.getUTCFullYear(), date.getUTCMonth() + 1);
+      const deadline = new Date(drop.getTime() - 14 * 24 * 60 * 60 * 1000);
+      await tx.issue.create({
+        data: {
+          tenantId: ctx.site.tenant.id,
+          marketId: created.id,
+          year: date.getUTCFullYear(),
+          month: date.getUTCMonth() + 1,
+          printDeadline: deadline,
+          dropDate: drop,
+          status: deadline < now ? "LOCKED" : "OPEN",
+        },
+      });
+    }
+    return created;
+  });
+  redirect(`/admin/markets/${market.id}`);
+}
+
+function firstWednesday(year: number, month: number) {
+  for (let day = 1; day <= 7; day += 1) {
+    const noon = denverNoon(year, month, day);
+    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", weekday: "short" }).format(noon);
+    if (weekday === "Wed") return noon;
+  }
+  return denverNoon(year, month, 1);
+}
+
+export async function createTenant(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx || ctx.session.role !== "SUPERADMIN") redirect("/admin");
+  const name = String(formData.get("name") || "").trim();
+  const hubDomain = String(formData.get("hubDomain") || "").trim().toLowerCase();
+  const email = z.string().email().safeParse(formData.get("adminEmail"));
+  if (name.length < 2 || !hubDomain.includes(".") || !email.success) redirect("/admin/tenants?error=1");
+  await bypassDb.tenant.create({
+    data: {
+      slug: slugify(name),
+      name,
+      legalName: name,
+      hubDomain,
+      tagline: "Shared postcard mailer",
+      description: `${name} sells shared postcard advertising.`,
+      regionLabel: String(formData.get("region") || "Region"),
+      primaryColor: "#1C4E89",
+      deepColor: "#0E2438",
+      accentColor: "#8FB4D9",
+      paperColor: "#F5F7FB",
+      inkColor: "#152033",
+      mutedColor: "#5E6E80",
+      italicColor: "#D7E6F5",
+      statColor: "#101820",
+      depositCents: 5000,
+      breakEvenSlots: 9,
+      categories: { create: STARTER_CATEGORIES.map((category, index) => ({ ...category, sortOrder: index + 1 })) },
+      users: { create: { email: email.data.toLowerCase(), name: "Tenant admin", role: "TENANT_ADMIN" } },
+    },
+  });
+  redirect("/admin/tenants");
+}
+
+export async function retryEmail(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  await retryStoredEmail(ctx.site.tenant.id, String(formData.get("id") || ""));
+  redirect("/admin/emails");
+}
+
+export async function updateLead(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const id = String(formData.get("id") || "");
+  const follow = String(formData.get("followUpDate") || "");
+  await withTenant(ctx.site.tenant.id, (tx) =>
+    tx.lead.update({
+      where: { id },
+      data: {
+        status: z.enum(["NEW", "CONTACTED", "QUALIFIED", "WON", "LOST"]).parse(formData.get("status")),
+        notes: String(formData.get("notes") || ""),
+        followUpDate: follow ? new Date(`${follow}T12:00:00`) : null,
+      },
+    }),
+  );
+  redirect(`/admin/leads/${id}`);
+}
+
+export async function markPaid(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  await adminMarkPaid(ctx.site.tenant.id, String(formData.get("placementId") || ""));
+  redirect(`/admin/issues/${formData.get("issueId")}`);
+}
+
+export async function releaseHold(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  await adminRelease(ctx.site.tenant.id, String(formData.get("placementId") || ""));
+  redirect(`/admin/issues/${formData.get("issueId")}`);
+}
+
+export async function markMailed(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const issueId = String(formData.get("issueId") || "");
+  await withTenant(ctx.site.tenant.id, async (tx) => {
+    await tx.issue.update({ where: { id: issueId }, data: { status: "MAILED" } });
+    await tx.creative.updateMany({ where: { tenantId: ctx.site.tenant.id, placement: { issueId } }, data: { lockedAt: new Date() } });
+  });
+  redirect(`/admin/issues/${issueId}`);
+}
+
+function conflictPair(left: string, right: string) {
+  return left < right ? { categoryId: left, otherId: right } : { categoryId: right, otherId: left };
+}
+
+export async function saveCategory(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const id = String(formData.get("id") || "");
+  const name = String(formData.get("name") || "").trim();
+  if (name.length < 2) redirect("/admin/categories");
+  const tenantId = ctx.site.tenant.id;
+  await withTenant(tenantId, async (tx) => {
+    await tx.category.update({
+      where: { id },
+      data: {
+        name,
+        description: String(formData.get("description") || ""),
+        groupName: String(formData.get("groupName") || ""),
+        ltvScore: Number(formData.get("ltvScore") || 0),
+        sortOrder: Number(formData.get("sortOrder") || 0),
+        active: formData.get("active") === "on",
+      },
+    });
+    const chosen = formData.getAll("conflict").map(String).filter((item) => item && item !== id);
+    await tx.categoryConflict.deleteMany({ where: { tenantId, OR: [{ categoryId: id }, { otherId: id }] } });
+    if (chosen.length) {
+      await tx.categoryConflict.createMany({
+        data: chosen.map((other) => ({ tenantId, ...conflictPair(id, other) })),
+        skipDuplicates: true,
+      });
+    }
+  });
+  redirect("/admin/categories");
+}
+
+export async function addCategory(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const name = String(formData.get("name") || "").trim();
+  if (name.length < 2) redirect("/admin/categories");
+  const tenantId = ctx.site.tenant.id;
+  const slug = slugify(name);
+  await withTenant(tenantId, async (tx) => {
+    const category = await tx.category.create({
+      data: {
+        tenantId,
+        slug,
+        name,
+        description: String(formData.get("description") || ""),
+        groupName: String(formData.get("groupName") || ""),
+        ltvScore: Number(formData.get("ltvScore") || 0),
+        sortOrder: Number(formData.get("sortOrder") || 0),
+        active: true,
+      },
+    });
+    const markets = await tx.market.findMany({ where: { tenantId }, select: { id: true } });
+    if (markets.length) {
+      await tx.marketCategory.createMany({
+        data: markets.map((market, index) => ({ tenantId, marketId: market.id, categoryId: category.id, enabled: true, sortOrder: index })),
+      });
+    }
+  });
+  redirect("/admin/categories");
+}
+
+export async function reviewCategoryRequest(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const id = String(formData.get("id") || "");
+  const decision = formData.get("decision") === "approve" ? "APPROVED" : "DECLINED";
+  const tenantId = ctx.site.tenant.id;
+  await withTenant(tenantId, async (tx) => {
+    const request = await tx.categoryRequest.findFirst({ where: { id, tenantId } });
+    if (!request || request.status !== "PENDING") return;
+    if (decision === "APPROVED") {
+      const category = await tx.category.create({
+        data: {
+          tenantId,
+          slug: `${slugify(request.categoryName)}-${request.id.slice(-4)}`,
+          name: request.categoryName,
+          description: request.note,
+          groupName: "Requested",
+          ltvScore: 0,
+          sortOrder: 0,
+          active: true,
+        },
+      });
+      const markets = await tx.market.findMany({ where: { tenantId }, select: { id: true } });
+      if (markets.length) {
+        await tx.marketCategory.createMany({
+          data: markets.map((market) => ({ tenantId, marketId: market.id, categoryId: category.id, enabled: true, sortOrder: 0 })),
+        });
+      }
+    }
+    await tx.categoryRequest.update({ where: { id }, data: { status: decision } });
+  });
+  redirect("/admin/categories");
+}
+
+export { parseSlotConfig };

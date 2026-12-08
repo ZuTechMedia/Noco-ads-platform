@@ -1,0 +1,216 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { issueMagicLink } from "@/lib/auth/magic";
+import { joinWaitlist, reserveCategory, completePayment, startFollowupPayment } from "@/lib/booking/service";
+import { withTenant } from "@/lib/db";
+import { notifyOwner } from "@/lib/email/notify";
+import { sendEmail } from "@/lib/email/send";
+import { paymentsMode, createCheckout } from "@/lib/payments/checkout";
+import { assertHuman } from "@/lib/spam";
+import { getSite, requestOrigin } from "@/lib/tenancy/get-site";
+import type { FormState } from "@/components/forms";
+
+const details = z.object({
+  businessName: z.string().trim().min(2),
+  contactName: z.string().trim().min(2),
+  email: z.string().trim().email(),
+  phone: z.string().trim().min(7),
+  website: z.string().optional(),
+  address: z.string().optional(),
+  offer: z.string().optional(),
+  issueId: z.string().min(1),
+  productKey: z.string().min(1),
+});
+
+export async function reserveAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const human = assertHuman(formData);
+  if (human) return { error: human };
+  if (formData.get("agree") !== "on") return { error: "Agree to the terms to reserve a category." };
+  const site = await getSite();
+  if (site.type === "unknown") return { error: "This domain is not configured." };
+  const parsed = details.safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) return { error: "Check the business name, email, and phone." };
+  const categoryIds = formData.getAll("categoryId").map(String).filter(Boolean);
+  const requestedId = String(formData.get("marketId") || "");
+  const market = site.type === "market"
+    ? site.market
+    : site.tenant.markets.find((item) => item.id === requestedId && item.status === "ACTIVE");
+  if (!market || (site.type === "market" && requestedId && requestedId !== site.market.id)) {
+    return { error: "Choose a market on the company site." };
+  }
+  const marketId = market.id;
+  const marketSlug = market.slug;
+
+  const recent = await withTenant(site.tenant.id, (tx) =>
+    tx.lead.count({
+      where: { tenantId: site.tenant.id, email: parsed.data.email.toLowerCase(), createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+    }),
+  );
+  if (recent >= 6) return { error: "Too many submissions from this email. Try again later." };
+
+  const result = await reserveCategory({
+    tenantId: site.tenant.id,
+    marketId,
+    issueId: parsed.data.issueId,
+    productKey: parsed.data.productKey,
+    categoryIds,
+    businessName: parsed.data.businessName,
+    contactName: parsed.data.contactName,
+    email: parsed.data.email,
+    phone: parsed.data.phone,
+    website: parsed.data.website,
+    address: parsed.data.address,
+    offer: parsed.data.offer,
+  });
+  if (!result.ok) {
+    if (result.reason === "category_taken" || result.reason === "no_space") {
+      await joinWaitlist({
+        tenantId: site.tenant.id,
+        marketId,
+        categoryId: categoryIds[0],
+        businessName: parsed.data.businessName,
+        contactName: parsed.data.contactName,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+        sizeKey: parsed.data.productKey,
+        note: result.error,
+      });
+      redirect(`/book/${marketSlug}?waitlist=1`);
+    }
+    return { error: result.error };
+  }
+  await issueMagicLink(site.tenant.id, result.email, await requestOrigin());
+  const marketName = market.name;
+  await notifyOwner(
+    site.tenant.id,
+    `New reservation · ${parsed.data.businessName}`,
+    `<p>${parsed.data.businessName} reserved spot ${result.spot} (${parsed.data.productKey}) on ${marketName}.</p><p>The deposit, once paid, is not refundable and is credited toward the first month.</p><p>${parsed.data.contactName} · ${parsed.data.email} · ${parsed.data.phone}</p>`,
+  );
+  redirect(`/pay/${result.paymentId}`);
+}
+
+export async function requestCategoryAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const human = assertHuman(formData);
+  if (human) return { error: human };
+  const site = await getSite();
+  if (site.type === "unknown") return { error: "This domain is not configured." };
+  const parsed = z.object({
+    businessName: z.string().trim().min(2),
+    email: z.string().trim().email(),
+    categoryName: z.string().trim().min(2).max(80),
+    marketId: z.string().optional(),
+  }).safeParse({
+    businessName: formData.get("businessName"),
+    email: formData.get("email"),
+    categoryName: formData.get("categoryName"),
+    marketId: formData.get("marketId"),
+  });
+  if (!parsed.success) return { error: "Add your business, email, and the category you want." };
+  const marketId = site.tenant.markets.some((market) => market.id === parsed.data.marketId) ? parsed.data.marketId : null;
+  await withTenant(site.tenant.id, (tx) =>
+    tx.categoryRequest.create({
+      data: {
+        tenantId: site.tenant.id,
+        marketId,
+        businessName: parsed.data.businessName,
+        email: parsed.data.email.toLowerCase(),
+        categoryName: parsed.data.categoryName,
+        status: "PENDING",
+      },
+    }),
+  );
+  await notifyOwner(site.tenant.id, `Category request · ${parsed.data.categoryName}`, `<p>${parsed.data.businessName} asked for “${parsed.data.categoryName}”.</p><p>${parsed.data.email}</p>`);
+  return { ok: true };
+}
+
+export async function contactAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const human = assertHuman(formData);
+  if (human) return { error: human };
+  const site = await getSite();
+  if (site.type === "unknown") return { error: "This domain is not configured." };
+  const parsed = z.object({
+    businessName: z.string().trim().min(2),
+    contactName: z.string().trim().min(2),
+    email: z.string().trim().email(),
+    phone: z.string().optional(),
+    message: z.string().trim().min(10),
+  }).safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) return { error: "Add your name, a real email, and a short message." };
+  const marketId = site.type === "market" ? site.market.id : null;
+  await withTenant(site.tenant.id, (tx) =>
+    tx.lead.create({
+      data: {
+        tenantId: site.tenant.id,
+        marketId,
+        businessName: parsed.data.businessName,
+        contactName: parsed.data.contactName,
+        email: parsed.data.email.toLowerCase(),
+        phone: parsed.data.phone ?? "",
+        notes: parsed.data.message,
+        source: "contact",
+      },
+    }),
+  );
+  const note = `<p>${parsed.data.contactName} (${parsed.data.email}${parsed.data.phone ? `, ${parsed.data.phone}` : ""}) wrote:</p><p>${parsed.data.message}</p>`;
+  await notifyOwner(site.tenant.id, `Contact from ${parsed.data.businessName}`, note);
+  if (site.tenant.contactEmail && site.tenant.contactEmail !== site.tenant.ownerEmail) {
+    await sendEmail({
+      tenantId: site.tenant.id,
+      to: site.tenant.contactEmail,
+      subject: `Contact from ${parsed.data.businessName}`,
+      html: note,
+      kind: "CONTACT",
+      replyTo: parsed.data.email,
+    });
+  }
+  redirect("/contact?sent=1");
+}
+
+export async function payAction(formData: FormData) {
+  const site = await getSite();
+  if (site.type === "unknown") redirect("/");
+  const paymentId = String(formData.get("paymentId") || "");
+  const outcome = formData.get("outcome") === "expired" ? "expired" : "completed";
+  const payment = await withTenant(site.tenant.id, (tx) =>
+    tx.payment.findFirst({
+      where: { id: paymentId, tenantId: site.tenant.id },
+      include: { placement: { include: { advertiser: true, product: true, issue: { include: { market: true } } } } },
+    }),
+  );
+  if (!payment) redirect("/");
+  if (payment.kind === "DEPOSIT" && outcome === "completed" && formData.get("deposit_ack") !== "on") {
+    redirect(`/pay/${payment.id}?ack=1`);
+  }
+  if (paymentsMode() === "stripe" && outcome === "completed") {
+    const origin = await requestOrigin();
+    const session = await createCheckout({
+      paymentId: payment.id,
+      tenantId: site.tenant.id,
+      placementId: payment.placementId,
+      kind: payment.kind,
+      amountCents: payment.amountCents,
+      recurringCents: payment.placement.priceCents,
+      depositCreditCents: payment.kind === "SUBSCRIPTION" ? payment.placement.depositCents : 0,
+      stripePriceId: payment.kind === "SUBSCRIPTION" ? payment.placement.product.stripeRecurringPriceId : payment.kind === "BALANCE" ? payment.placement.product.stripePriceId : null,
+      title: `${payment.placement.issue.market.name} · ${payment.placement.product.name} · ${payment.kind}`,
+      email: payment.placement.advertiser.email,
+      successUrl: `${origin}/pay/return?payment=${payment.id}`,
+      cancelUrl: `${origin}/pay/${payment.id}?cancelled=1`,
+    });
+    if (session.url) redirect(session.url);
+  }
+  await completePayment({ tenantId: site.tenant.id, paymentId: payment.id, outcome });
+  redirect(`/pay/return?payment=${payment.id}`);
+}
+
+export async function balanceAction(formData: FormData) {
+  const site = await getSite();
+  if (site.type === "unknown") redirect("/");
+  const placementId = String(formData.get("placementId") || "");
+  const kind = formData.get("kind") === "SUBSCRIPTION" ? "SUBSCRIPTION" : "BALANCE";
+  const started = await startFollowupPayment(site.tenant.id, placementId, kind);
+  if (!started.ok) redirect(`/portal?error=${encodeURIComponent(started.error)}`);
+  redirect(`/pay/${started.paymentId}`);
+}

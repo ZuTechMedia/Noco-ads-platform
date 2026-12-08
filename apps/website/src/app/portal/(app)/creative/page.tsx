@@ -1,0 +1,79 @@
+import Link from "next/link";
+import { approveAdAction, reviseAdAction } from "@/app/actions/pipeline";
+import { SimpleForm } from "@/components/forms";
+import { PipelineSteps } from "@/components/pipeline-steps";
+import { Textarea } from "@/components/ui/textarea";
+import { currentSession } from "@/lib/auth/guards";
+import { loadAdvertiserPlacements } from "@/lib/booking/service";
+import { effectiveIssueStatus } from "@/lib/catalog";
+import { formatInches } from "@/lib/format";
+import { paidInFull } from "@/lib/pipeline/stages";
+import { getSite } from "@/lib/tenancy/get-site";
+import { redirect } from "next/navigation";
+
+export const metadata = { title: "Choose an ad" };
+
+export default async function CreativePage({ searchParams }: { searchParams: Promise<{ placement?: string; approved?: string; locked?: string; revised?: string }> }) {
+  const [session, site, query] = await Promise.all([currentSession(), getSite(), searchParams]);
+  if (!session || site.type === "unknown") redirect("/portal/login");
+  const placements = await loadAdvertiserPlacements(site.tenant.id, session.sub);
+  const placement = placements.find((item) => item.id === query.placement) ?? placements[0];
+  if (!placement) return <p>Reserve a category before the ads can be made.</p>;
+  const progress = {
+    depositPaid: placement.depositPaid,
+    onboarding: placement.onboarding?.status === "SUBMITTED" ? "submitted" as const : placement.onboarding ? "draft" as const : "missing" as const,
+    creativeReady: Boolean(placement.creative),
+    approved: placement.creative?.approvedVariant != null,
+    paidInFull: paidInFull(placement),
+    socialSent: placement.socialPackage?.status === "SENT",
+  };
+  const locked = effectiveIssueStatus(placement.issue) !== "OPEN";
+  return (
+    <div>
+      <h1 className="font-serif text-4xl">Choose an ad</h1>
+      <p className="mt-2 text-sm text-[#5c564e]">{placement.issue.market.name} · {placement.product.name} · {formatInches(placement.product.widthIn)} × {formatInches(placement.product.heightIn)} at 300 DPI, with the bleed the printer needs.</p>
+      <div className="mt-4"><PipelineSteps input={progress} /></div>
+      {query.approved ? <p className="mt-4 text-sm" role="status">That version is on the postcard and the print proof.</p> : null}
+      {query.revised ? <p className="mt-4 text-sm" role="status">The note is on the revision list, and three updated versions are ready.</p> : null}
+      {query.locked || locked ? <p className="mt-4 text-sm">This issue is locked for print.</p> : null}
+      {!placement.depositPaid ? <p className="mt-6">Pay the deposit before the ads are made.</p> : null}
+      {placement.depositPaid && placement.onboarding?.status !== "SUBMITTED" ? (
+        <p className="mt-6">Submit onboarding first. <Link className="font-semibold text-[var(--brand)]" href={`/portal/onboarding?placement=${placement.id}`}>Open the form</Link></p>
+      ) : null}
+      {placement.creative ? (
+        <>
+          <div className="mt-8 grid gap-4 md:grid-cols-3">
+            {[0, 1, 2].map((variant) => (
+              <figure key={variant} className="rounded-xl bg-white p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/creative/${placement.creative?.id}/file?variant=${variant}`} alt={`Ad version ${variant + 1}`} className="w-full bg-[var(--paper)]" />
+                <figcaption className="mt-2 text-sm">Version {variant + 1}{placement.creative?.approvedVariant === variant ? " · on the postcard" : ""}</figcaption>
+                <form action={approveAdAction} className="mt-2">
+                  <input type="hidden" name="placementId" value={placement.id} />
+                  <input type="hidden" name="variant" value={variant} />
+                  <button className="text-sm font-semibold text-[var(--brand)]" type="submit">Use this one</button>
+                </form>
+              </figure>
+            ))}
+          </div>
+          <div className="mt-8 max-w-xl">
+            <h2 className="font-serif text-2xl">Ask for an edit</h2>
+            <SimpleForm action={reviseAdAction} submit="Send revision">
+              <input type="hidden" name="placementId" value={placement.id} />
+              <Textarea name="note" required placeholder="What should change?" />
+            </SimpleForm>
+            {placement.creative.revisions.length ? (
+              <ol className="mt-4 grid gap-2">
+                {placement.creative.revisions.map((revision) => (
+                  <li key={revision.id} className="rounded-xl bg-white p-3 text-sm">
+                    <span className="font-semibold">{revision.author}</span> · {revision.note}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
+        </>
+      ) : placement.onboarding?.status === "SUBMITTED" ? <p className="mt-6">The three versions are still being prepared. Refresh in a moment.</p> : null}
+    </div>
+  );
+}

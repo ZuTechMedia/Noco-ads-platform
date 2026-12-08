@@ -1,0 +1,26 @@
+# Applies to every section. Each section also has its own .gitignore.
+
+# Secrets
+.env
+.env.local
+.env.*.local
+
+# Dependencies and build output
+node_modules/
+.pnpm-store/
+.next/
+dist/
+build/
+out/
+.turbo/
+*.tsbuildinfo
+
+# Generated website creatives, proofs, and uploads
+storage/
+
+# Local Vercel link
+.vercel/
+
+# Logs and OS
+*.log
+.DS_Store

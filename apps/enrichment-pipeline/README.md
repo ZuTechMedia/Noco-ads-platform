@@ -1,13 +1,18 @@
-# NOCO Ads Platform
+# Enrichment pipeline
 
-Enterprise EDDM advertising platform for Northern Colorado, plus the business
-data enrichment pipeline that feeds it. Two parts living in one repo:
+This directory is the enrichment-pipeline section of the NOCO Ads Company repo.
+Run every command below from `apps/enrichment-pipeline`. The live booking
+website is a separate section at `apps/website` (see the repo root README). It
+is not the `web/` package in this folder.
+
+Two parts live here:
 
 1. **Enrichment pipeline** — Make.com + Airtable automation that builds a
    database of Larimer County businesses (name, address, contact info,
    category, EDDM zone) for outreach.
-2. **Platform (`server`/`web`/`shared`)** — the actual product: a Next.js app
-   + Express/Postgres API for running EDDM campaigns, billing, etc.
+2. **Platform scaffold (`server`/`web`/`shared`)** — an unfinished Next.js +
+   Express/Postgres sketch. No auth, database schema, or real routes yet.
+   Building it out is on hold. It is not the site that serves nocoadsco.com.
 
 ## Status
 
@@ -60,7 +65,9 @@ The original setup doc (from Dad) had a few issues worth knowing before building
 
 ## Project layout
 
-- `server/`, `web/`, `shared/` — the pnpm monorepo (platform code)
+Paths below are relative to this directory (`apps/enrichment-pipeline`).
+
+- `server/`, `web/`, `shared/` — the pnpm monorepo (platform scaffold)
 - `docs/setup-checklist.md` — enrichment pipeline build checklist (Make.com scenario, Airtable schema, API keys)
 - `docs/SETUP.md`, `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/AGENTS.md`, `docs/API.md` — platform docs
 - `config/zones.json` — EDDM zone → zip code mapping (one zone per zip; mirrors the Make.com `zone-lookup` Data Store)

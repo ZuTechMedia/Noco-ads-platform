@@ -1,5 +1,8 @@
 # Setup Guide
 
+Run every command in this guide from `apps/enrichment-pipeline` (the directory
+that contains this section's `package.json`).
+
 ## Prerequisites
 
 - Node.js 20+
