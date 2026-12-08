@@ -1,42 +1,22 @@
-# Dependencies
-node_modules/
-package-lock.json
-yarn.lock
+# Repo-wide rules. Each section also has its own .gitignore for its build output.
+# Do not ignore dist/, build/, out/, or storage/ from the repo root. Those names
+# can be source in a later section. The website and the pipeline ignore their own.
 
-# Environment
+# Secrets. .env.example is the only env file that belongs in git.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
-# Build outputs
-dist/
-build/
+# Dependencies and framework output. These are never source.
+node_modules/
+.pnpm-store/
 .next/
 .turbo/
 *.tsbuildinfo
 
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-.DS_Store
+# Local Vercel link
+.vercel/
 
-# Logs
-logs/
+# Logs and OS
 *.log
-npm-debug.log*
-yarn-debug.log*
-
-# Testing
-coverage/
-.nyc_output/
-
-# OS
-Thumbs.db
 .DS_Store
-
-# Database
-*.db
-*.sqlite

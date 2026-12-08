@@ -1,70 +1,109 @@
-# NOCO Ads Platform
+# NOCO Ads Company
 
-Enterprise EDDM advertising platform for Northern Colorado, plus the business
-data enrichment pipeline that feeds it. Two parts living in one repo:
+One repository for the shared Every Door Direct Mail business in Northern Colorado.
+Each part of the business is its own section under `apps/`. Sections do not share
+a package manager, a lockfile, or environment variables.
 
-1. **Enrichment pipeline** — Make.com + Airtable automation that builds a
-   database of Larimer County businesses (name, address, contact info,
-   category, EDDM zone) for outreach.
-2. **Platform (`server`/`web`/`shared`)** — the actual product: a Next.js app
-   + Express/Postgres API for running EDDM campaigns, billing, etc.
+The website currently deploys to Vercel from the Origin repo
+`chuck-gvlpv/NOCO-ads-platform`. This GitHub repo does not deploy it. Leave that
+Origin repo as the deploy source.
 
-## Status
+## apps/enrichment-pipeline
 
-Enrichment pipeline: accounts, API keys, Airtable base, and the Make.com scenario
-(Airtable trigger → Google Places → Hunter.io → OpenAI categorization → zone lookup →
-Airtable write) are built and tested end to end on a few records. Not yet done: set the
-`Input` record to Enriched after processing, error handling, data quality score, and
-turning the scenario on. Details in [docs/setup-checklist.md](docs/setup-checklist.md).
+Business-data enrichment for outreach, plus an unfinished application scaffold.
+The scaffold is not the live website.
 
-Platform: monorepo scaffold boots locally (`pnpm dev` serves the web app on :3000 and
-the API `/health` on :3001). No auth, database schema, or real routes yet, and
-Docker Compose hasn't been tested. Building this out is on hold until the enrichment
-pipeline is in regular use; see [docs/SETUP.md](docs/SETUP.md).
+The pipeline runs in Make.com. The scenario `Adds-Flyer-EDDM` watches new rows
+in an Airtable `Input` table, looks the business up with Google Places, finds an
+email with Hunter.io, categorizes it with OpenAI, assigns one of four Fort
+Collins EDDM zones from the zip (`config/zones.json`, the same map as the
+Make.com `zone-lookup` data store), and writes an `Enriched Data` row. Carrier
+routes are in `config/fort-collins-eddm-routes.json`. The build checklist is
+`docs/setup-checklist.md`. Nothing in this section calls those APIs from Node;
+the scenario and the API keys live in Make.com.
 
-## Stack
+`server/`, `web/`, and `shared/` are a pnpm workspace that was scaffolded for a
+future product and then paused. `server` is an Express app with a `/health`
+route on port 3001. `web` is a placeholder Next.js page on port 3000. There is
+no auth, no database schema, and no campaign flow in this scaffold.
 
-**Enrichment pipeline**
-- **Make.com** — automation/orchestration (no-code)
-- **Airtable** — data storage (`Input` and `Enriched Data` tables)
-- **Google Maps Places + Geocoding API** — address/phone/website/rating lookup
-- **Hunter.io** — email discovery
-- **OpenAI** — business categorization (GPT-4.1 mini, returns category + sub-category as JSON)
-- **Zone assignment** — deterministic zip lookup via a Make.com Data Store (`zone-lookup`), not AI-guessed (see below)
+From `apps/enrichment-pipeline`:
 
-**Platform**
-- **server/** — Express, Drizzle ORM (Postgres), LangChain agents, Stripe, Resend, S3
-- **web/** — Next.js 15 (App Router), NextAuth, tRPC
-- **shared/** — types/constants shared across `server` and `web`
+```bash
+pnpm install
+pnpm dev
+```
 
-## Known plan corrections
+`pnpm type-check` and `pnpm build` check the scaffold. `pnpm dev` serves the
+placeholder site on port 3000 and the API on port 3001. Copy `.env.example` to
+`.env.local` before using real keys. Never commit those keys.
 
-The original setup doc (from Dad) had a few issues worth knowing before building:
+## apps/website
 
-1. **Clearbit is dropped, confirmed.** Checked clearbit.com directly (2026-09-16) —
-   it's fully absorbed into HubSpot now, no self-serve signup exists anymore, only
-   "customer login." Don't build around it; rely on Google + Hunter.io for now.
-2. **Zone assignment must not be LLM-guessed.** Asking GPT to guess which EDDM zone
-   an address falls in (Old Town / Ram Roundup / Foothills / Harmony) is unreliable —
-   it doesn't know Fort Collins street-level geography. EDDM zones should come from
-   actual USPS carrier route boundaries (via the [USPS EDDM tool](https://eddm.usps.com/eddm/customer/routeSearch.action)),
-   mapped to zip codes or lat/lng bounds, and looked up deterministically. See
-   `config/zones.json` (one zone per zip, approved 2026-10-12, zip-level only) and
-   `config/fort-collins-eddm-routes.json` (real route data pulled 2026-09-16).
-   Known limit: Old Town Square sits on the 80521/80524 boundary, so some west-of-College
-   downtown businesses land in Ram Roundup. Refine to route-level later if it matters.
-3. **Facebook Graph `pages/search`** requires an approved Facebook App with specific
-   permissions — it won't work as a bare HTTP call with just an access token.
-4. **Apollo.io people-search API** is generally paid-plan only; free tier is UI-based.
-5. **Yelp Fusion API** has attribution/display requirements for commercial use.
+The production booking site. One Next.js app serves the company hub and four
+market sites:
 
-## Project layout
+- nocoadsco.com
+- oldtowndispatch.com
+- foothillsflyer.com
+- harmonyherald.net
+- ramroundup.net
 
-- `server/`, `web/`, `shared/` — the pnpm monorepo (platform code)
-- `docs/setup-checklist.md` — enrichment pipeline build checklist (Make.com scenario, Airtable schema, API keys)
-- `docs/SETUP.md`, `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/AGENTS.md`, `docs/API.md` — platform docs
-- `config/zones.json` — EDDM zone → zip code mapping (one zone per zip; mirrors the Make.com `zone-lookup` Data Store)
-- `config/fort-collins-eddm-routes.json` — real carrier-route data pulled from USPS (2026-09-16)
-- `config/business-categories.json` — Google place type → category table; unused for now (OpenAI does categorization), kept as a possible free pre-filter
-- `docker-compose.yml` — local Postgres/Redis/backend/frontend
-- `.env.example` — every API key/env var this project needs (never commit real keys)
+Advertisers reserve an exclusive category on a monthly postcard, pay a deposit
+through Stripe Checkout (or a local simulated checkout), and finish creative,
+placement, and a social pack in a portal. Postgres is the system of record
+through Prisma. Production uses Neon. Auth is a magic link. Resend sends mail.
+Vercel Cron hits `/api/cron/weekly`, `/api/cron/monthly`, and
+`/api/cron/release-holds`.
+
+This section was copied from Origin commit `758560f` on `main` of
+`chuck-gvlpv/NOCO-ads-platform`
+(`758560f319a199205ac2c9e3f755d90aac9c47ec`). Vercel keeps deploying from that
+repo. Editing files here does not change production.
+
+When this GitHub repo becomes the Vercel project, set the project's Root
+Directory to `apps/website` before the first deploy from here. That directory
+holds `package.json`, the npm lockfile, and `vercel.json` (the weekly, monthly,
+and hold-release crons). The repository root is not a Next.js app. A deploy
+that leaves the root directory at the repo root will not build the site and
+will not register those crons.
+
+From `apps/website`, with Postgres 16 and the two roles in that section's
+README:
+
+```bash
+cp .env.example .env
+npm ci
+npx prisma migrate deploy
+npm run db:rls
+npm run db:seed
+npm run dev
+```
+
+The app listens on http://127.0.0.1:43123. Open `/?host=oldtowndispatch.com` to
+preview a market. `.env.example` has variable names and local placeholders
+only. `.env`, `.env.local`, `.env.development`, `.env.production`, and
+`.env.test` are gitignored. Do not commit an API key or a token.
+
+`npm ci` runs `prisma generate`. Generate completed here with no environment
+variables set. `next build` also exits successfully, and every route is
+dynamic, but while it collects page data Prisma logs that `DATABASE_URL` is
+missing. Set `DATABASE_URL` and `MIGRATE_URL` (the local values in
+`.env.example` are enough) before treating a build as clean. Do not invent
+production keys to silence that log. The booking integration test in
+`src/lib/booking/service.test.ts` needs a migrated database; the other tests
+pass without one. Stripe, Resend, and the AI provider can stay empty: payments
+then use the simulated checkout, and ad creatives render in preview mode.
+
+## Adding a section
+
+1. Create `apps/<name>/` with its own manifest, lockfile, and README.
+2. Add a `.env.example` that lists variable names only. Keep real values out of git.
+3. Leave the new section out of `apps/enrichment-pipeline/pnpm-workspace.yaml`
+   unless the code is genuinely shared. The website uses npm. The pipeline
+   scaffold uses pnpm. Mixing them in one workspace install is not required.
+4. Say in this README what the section does and how to run it.
+
+No code is shared between the sections today. Both know the same four Fort
+Collins markets, but the zone file in the pipeline and the market rows in the
+website are separate.
