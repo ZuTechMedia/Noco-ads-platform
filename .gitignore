@@ -1,22 +1,18 @@
-# Applies to every section. Each section also has its own .gitignore.
+# Repo-wide rules. Each section also has its own .gitignore for its build output.
+# Do not ignore dist/, build/, out/, or storage/ from the repo root. Those names
+# can be source in a later section. The website and the pipeline ignore their own.
 
-# Secrets
+# Secrets. .env.example is the only env file that belongs in git.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
-# Dependencies and build output
+# Dependencies and framework output. These are never source.
 node_modules/
 .pnpm-store/
 .next/
-dist/
-build/
-out/
 .turbo/
 *.tsbuildinfo
-
-# Generated website creatives, proofs, and uploads
-storage/
 
 # Local Vercel link
 .vercel/

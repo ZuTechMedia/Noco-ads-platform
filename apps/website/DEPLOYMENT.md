@@ -2,6 +2,8 @@
 
 The app is one Next.js project on Vercel. Domains stay registered at GoDaddy. This file is the DNS change list. Read the warning before editing anything.
 
+Production still deploys from the Origin repo `chuck-gvlpv/NOCO-ads-platform`. This copy lives at `apps/website` in the GitHub repo. If Vercel is pointed at this GitHub repo, set the project's Root Directory to `apps/website` first. The Next.js app, the lockfile, and `vercel.json` are in that directory. The repository root is not a Next.js app, so a deploy from the repo root will not build the site and will not register the crons.
+
 ## Do not touch these records
 
 The domains already receive mail and already have a Resend verification record. Leave all of the following exactly as they are:

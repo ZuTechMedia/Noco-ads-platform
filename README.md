@@ -59,8 +59,14 @@ Vercel Cron hits `/api/cron/weekly`, `/api/cron/monthly`, and
 This section was copied from Origin commit `758560f` on `main` of
 `chuck-gvlpv/NOCO-ads-platform`
 (`758560f319a199205ac2c9e3f755d90aac9c47ec`). Vercel keeps deploying from that
-repo. Editing files here does not change production until a later, separate
-decision to point Vercel at this repo.
+repo. Editing files here does not change production.
+
+When this GitHub repo becomes the Vercel project, set the project's Root
+Directory to `apps/website` before the first deploy from here. That directory
+holds `package.json`, the npm lockfile, and `vercel.json` (the weekly, monthly,
+and hold-release crons). The repository root is not a Next.js app. A deploy
+that leaves the root directory at the repo root will not build the site and
+will not register those crons.
 
 From `apps/website`, with Postgres 16 and the two roles in that section's
 README:
@@ -76,7 +82,8 @@ npm run dev
 
 The app listens on http://127.0.0.1:43123. Open `/?host=oldtowndispatch.com` to
 preview a market. `.env.example` has variable names and local placeholders
-only. Do not commit a `.env` file, an API key, or a token.
+only. `.env`, `.env.local`, `.env.development`, `.env.production`, and
+`.env.test` are gitignored. Do not commit an API key or a token.
 
 `npm ci` runs `prisma generate`. Generate completed here with no environment
 variables set. `next build` also exits successfully, and every route is

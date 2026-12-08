@@ -1,12 +1,14 @@
-# Dependencies
+# Dependencies. Only an accidental npm or Yarn lockfile at this section root
+# is ignored. A nested tool can still commit its own lockfile. pnpm-lock.yaml
+# stays tracked.
 node_modules/
-package-lock.json
-yarn.lock
+/package-lock.json
+/yarn.lock
 
-# Environment
+# Environment. .env.example is the only env file that belongs in git.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Build outputs
 dist/

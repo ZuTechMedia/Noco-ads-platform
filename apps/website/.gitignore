@@ -30,10 +30,11 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files
+# env files. Next.js also reads .env.development, .env.production, and .env.test.
+# .env.example is the only env file that belongs in git.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # generated creatives, proofs, and uploads
 /storage
