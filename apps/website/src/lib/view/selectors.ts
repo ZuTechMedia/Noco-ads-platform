@@ -15,14 +15,19 @@ export function categoryRows(board: Board, marketId: string, issueId: string, co
   const enabled = new Set(
     board.categories.flatMap((category) => category.markets.filter((item) => item.marketId === marketId && item.enabled).map(() => category.id)),
   );
-  const claims = (issue?.placements ?? []).flatMap((placement) =>
-    placement.categories.map((held) => ({
-      categoryId: held.category.id,
-      status: placement.status,
-      depositPaid: placement.depositPaid,
-      balancePaid: placement.balancePaid,
-    })),
-  );
+  const claims = [
+    ...(issue?.placements ?? []).flatMap((placement) =>
+      placement.categories.map((held) => ({
+        categoryId: held.category.id,
+        status: placement.status,
+        depositPaid: placement.depositPaid,
+        balancePaid: placement.balancePaid,
+      })),
+    ),
+    ...((board as Board & { renewals?: { nextIssueId: string; categoryId: string }[] }).renewals ?? [])
+      .filter((renewal) => renewal.nextIssueId === issueId)
+      .map((renewal) => ({ categoryId: renewal.categoryId, status: "HELD", depositPaid: true, balancePaid: false })),
+  ];
   return categoryAvailability({
     categories: board.categories.filter((category) => category.active && enabled.has(category.id)),
     claims,

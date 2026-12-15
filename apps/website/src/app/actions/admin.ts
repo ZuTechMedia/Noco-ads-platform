@@ -225,10 +225,139 @@ export async function releaseHold(formData: FormData) {
   redirect(`/admin/issues/${formData.get("issueId")}`);
 }
 
+export async function approveForPrint(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const issueId = String(formData.get("issueId") || "");
+  const issue = await withTenant(ctx.site.tenant.id, (tx) =>
+    tx.issue.findFirst({ where: { id: issueId, tenantId: ctx.site.tenant.id }, include: { placements: { include: { creative: true, occupancies: true } } } }),
+  );
+  if (!issue) redirect("/admin");
+  const { placementFilled } = await import("@/lib/issues/cycle");
+  const { cardIsFull } = await import("@/lib/issues/fill");
+  const filled = issue.placements.filter(placementFilled).reduce((sum, placement) => sum + placement.occupancies.length, 0);
+  if (!cardIsFull([filled])) redirect(`/admin/issues/${issueId}?error=spots`);
+  await withTenant(ctx.site.tenant.id, (tx) =>
+    tx.issue.update({ where: { id: issueId }, data: { status: "APPROVED", approvedAt: new Date(), approvedBy: ctx.session.email } }),
+  );
+  redirect(`/admin/issues/${issueId}`);
+}
+
+export async function markSentToPrint(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const issueId = String(formData.get("issueId") || "");
+  const issue = await withTenant(ctx.site.tenant.id, (tx) => tx.issue.findFirst({ where: { id: issueId, tenantId: ctx.site.tenant.id } }));
+  if (!issue || issue.status !== "APPROVED") redirect(`/admin/issues/${issueId}?error=approval`);
+  await withTenant(ctx.site.tenant.id, (tx) => tx.issue.update({ where: { id: issueId }, data: { status: "SENT_TO_PRINT", sentToPrintAt: new Date() } }));
+  redirect(`/admin/issues/${issueId}`);
+}
+
+export async function approveSpotCreative(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const placementId = String(formData.get("placementId") || "");
+  const issueId = String(formData.get("issueId") || "");
+  await withTenant(ctx.site.tenant.id, async (tx) => {
+    const placement = await tx.placement.findFirst({ where: { id: placementId, tenantId: ctx.site.tenant.id }, include: { advertiser: true, creative: true } });
+    if (!placement) return;
+    if (placement.creative) {
+      await tx.creative.update({ where: { id: placement.creative.id }, data: { approvedVariant: placement.creative.approvedVariant ?? 0, approvedBy: "ADMIN" } });
+    } else {
+      await tx.creative.create({
+        data: {
+          tenantId: ctx.site.tenant.id,
+          placementId: placement.id,
+          advertiserId: placement.advertiserId,
+          headline: placement.advertiser.businessName,
+          approvedVariant: 0,
+          approvedBy: "ADMIN",
+        },
+      });
+    }
+  });
+  redirect(`/admin/issues/${issueId}`);
+}
+
+export async function placeHouseAd(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const issueId = String(formData.get("issueId") || "");
+  const categoryId = String(formData.get("categoryId") || "");
+  const businessName = String(formData.get("businessName") || "").trim();
+  if (businessName.length < 2 || !categoryId) redirect(`/admin/issues/${issueId}?error=filler`);
+  const { planAllocation } = await import("@/lib/layout/allocate");
+  const { parseSlotConfig } = await import("@/lib/layout/geometry");
+  await withTenant(ctx.site.tenant.id, async (tx) => {
+    const issue = await tx.issue.findFirst({ where: { id: issueId, tenantId: ctx.site.tenant.id }, include: { market: true } });
+    if (!issue || issue.status === "APPROVED" || issue.status === "SENT_TO_PRINT" || issue.status === "MAILED") return;
+    const product = await tx.adProduct.findFirst({ where: { marketId: issue.marketId, key: "standard", active: true } });
+    if (!product) return;
+    const occupancies = await tx.occupancy.findMany({ where: { issueId } });
+    const holds = await tx.placementCategory.findMany({ where: { issueId }, select: { categoryId: true } });
+    const config = parseSlotConfig(issue.market.slotConfig);
+    const plan = planAllocation({
+      cols: config.cols,
+      rows: config.rows,
+      product: { cellSpan: 1, part: "FULL", categoryCount: 1 },
+      categoryIds: [categoryId],
+      occupancies,
+      heldCategoryIds: holds.map((hold) => hold.categoryId),
+    });
+    if (!plan.ok) return;
+    const email = `house-${issueId.slice(-6)}-${categoryId.slice(-4)}@nocoadsco.com`;
+    const user = await tx.user.upsert({
+      where: { tenantId_email: { tenantId: ctx.site.tenant.id, email } },
+      update: {},
+      create: { tenantId: ctx.site.tenant.id, email, name: businessName, role: "ADVERTISER" },
+    });
+    const advertiser = await tx.advertiser.create({
+      data: { tenantId: ctx.site.tenant.id, marketId: issue.marketId, userId: user.id, businessName, contactName: "NOCO Ads", email, phone: ctx.site.tenant.contactPhone || "", offer: "Neighborhood card" },
+    });
+    await tx.placement.create({
+      data: {
+        tenantId: ctx.site.tenant.id,
+        issueId,
+        marketId: issue.marketId,
+        productId: product.id,
+        advertiserId: advertiser.id,
+        status: "PAID",
+        priceCents: 0,
+        depositCents: 0,
+        depositPaid: true,
+        balancePaid: true,
+        comped: formData.get("comped") !== "off",
+        side: plan.side,
+        anchorCol: plan.anchorCol,
+        anchorRow: plan.anchorRow,
+        occupancies: { create: plan.cells.map((cell) => ({ tenantId: ctx.site.tenant.id, issueId, ...cell })) },
+        categories: { create: [{ categoryId, tenantId: ctx.site.tenant.id, issueId }] },
+        creative: { create: { tenantId: ctx.site.tenant.id, advertiserId: advertiser.id, headline: businessName, approvedVariant: 0, approvedBy: "ADMIN" } },
+      },
+    });
+  });
+  redirect(`/admin/issues/${issueId}`);
+}
+
+export async function savePrintPdf(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const issueId = String(formData.get("issueId") || "");
+  const file = formData.get("pdf");
+  if (!(file instanceof File) || file.size === 0) redirect(`/admin/issues/${issueId}`);
+  const { saveBuffer } = await import("@/lib/storage");
+  const key = `issues/${issueId}/printed-mailer.pdf`;
+  await saveBuffer(key, Buffer.from(await file.arrayBuffer()));
+  await withTenant(ctx.site.tenant.id, (tx) => tx.issue.update({ where: { id: issueId }, data: { printPdfKey: key } }));
+  redirect(`/admin/issues/${issueId}`);
+}
+
 export async function markMailed(formData: FormData) {
   const ctx = await adminTenant();
   if (!ctx) redirect("/admin/login");
   const issueId = String(formData.get("issueId") || "");
+  const issue = await withTenant(ctx.site.tenant.id, (tx) => tx.issue.findFirst({ where: { id: issueId, tenantId: ctx.site.tenant.id } }));
+  if (!issue || issue.status !== "SENT_TO_PRINT") redirect(`/admin/issues/${issueId}?error=approval`);
   await withTenant(ctx.site.tenant.id, async (tx) => {
     await tx.issue.update({ where: { id: issueId }, data: { status: "MAILED" } });
     await tx.creative.updateMany({ where: { tenantId: ctx.site.tenant.id, placement: { issueId } }, data: { lockedAt: new Date() } });

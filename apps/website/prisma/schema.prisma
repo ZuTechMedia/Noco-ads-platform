@@ -16,7 +16,16 @@ enum MarketStatus {
 enum IssueStatus {
   OPEN
   LOCKED
+  APPROVED
+  SENT_TO_PRINT
   MAILED
+}
+
+enum RenewalStatus {
+  HELD
+  COMMITTED
+  RELEASED
+  OFFERED
 }
 
 enum PlacementStatus {
@@ -107,8 +116,10 @@ enum EmailStatus {
 
 enum WaitlistStatus {
   WAITING
+  OFFERED
   PROMOTED
   CANCELLED
+  DECLINED
 }
 
 model Tenant {
@@ -133,8 +144,8 @@ model Tenant {
   ownerEmail      String   @default("")
   depositCents    Int
   breakEvenSlots  Int      @default(9)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
   markets         Market[]
   categories      Category[]
   users           User[]
@@ -183,8 +194,8 @@ model Market {
   leads          Lead[]
   waitlist         WaitlistEntry[]
   categoryRequests CategoryRequest[]
-  createdAt        DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
 
   @@unique([tenantId, slug])
   @@index([tenantId])
@@ -240,7 +251,7 @@ model CategoryRequest {
   status       CategoryRequestStatus @default(PENDING)
   tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   market       Market?               @relation(fields: [marketId], references: [id], onDelete: SetNull)
-  createdAt    DateTime              @default(now())
+  createdAt    DateTime              @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId, status])
 }
@@ -288,12 +299,17 @@ model Issue {
   marketId      String
   year          Int
   month         Int
-  status        IssueStatus @default(OPEN)
-  printDeadline DateTime
-  dropDate      DateTime
-  market        Market      @relation(fields: [marketId], references: [id], onDelete: Cascade)
-  placements    Placement[]
-  createdAt     DateTime    @default(now())
+  status         IssueStatus @default(OPEN)
+  printDeadline  DateTime @db.Timestamptz(3)
+  dropDate       DateTime @db.Timestamptz(3)
+  approvedAt     DateTime? @db.Timestamptz(3)
+  approvedBy     String?
+  sentToPrintAt  DateTime? @db.Timestamptz(3)
+  printPdfKey    String?
+  market         Market      @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  placements     Placement[]
+  renewals       CategoryRenewal[]
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
 
   @@unique([marketId, year, month])
   @@index([tenantId])
@@ -320,7 +336,7 @@ model Advertiser {
   user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   placements         Placement[]
   brandProfile       BrandProfile?
-  createdAt          DateTime         @default(now())
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId, marketId])
   @@index([tenantId, email])
@@ -339,7 +355,8 @@ model Placement {
   depositPaid  Boolean           @default(false)
   balancePaid  Boolean           @default(false)
   subscribed   Boolean           @default(false)
-  heldUntil    DateTime?
+  comped       Boolean           @default(false)
+  heldUntil    DateTime? @db.Timestamptz(3)
   side         Side
   anchorCol    Int
   anchorRow    Int
@@ -353,11 +370,29 @@ model Placement {
   trackingLink  TrackingLink?
   onboarding    Onboarding?
   socialPackage SocialPackage?
-  createdAt     DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
 
   @@index([tenantId, issueId])
   @@index([tenantId, marketId, status])
+}
+
+model CategoryRenewal {
+  id                String        @id @default(cuid())
+  tenantId          String
+  marketId          String
+  categoryId        String
+  advertiserId      String
+  sourcePlacementId String
+  nextIssueId       String
+  status            RenewalStatus @default(HELD)
+  deadline          DateTime @db.Timestamptz(3)
+  issue             Issue         @relation(fields: [nextIssueId], references: [id], onDelete: Cascade)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@unique([nextIssueId, categoryId])
+  @@index([tenantId, status])
 }
 
 model Occupancy {
@@ -402,8 +437,8 @@ model Payment {
   stripePaymentIntentId   String?
   stripeSubscriptionId    String?
   placement               Placement     @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  createdAt               DateTime      @default(now())
-  updatedAt               DateTime      @updatedAt
+  createdAt               DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime      @updatedAt @db.Timestamptz(3)
 
   @@index([tenantId])
   @@index([stripeCheckoutSessionId])
@@ -424,12 +459,12 @@ model Creative {
   photoKey         String?
   approvedVariant  Int?
   approvedBy       String?
-  lockedAt         DateTime?
+  lockedAt         DateTime? @db.Timestamptz(3)
   palette          Json?
   placement        Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
   revisions        CreativeRevision[]
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 }
 
 model Onboarding {
@@ -455,12 +490,12 @@ model Onboarding {
   logoKey      String?
   photoKeys    String[]
   scraped      Json?
-  invitedAt    DateTime?
-  submittedAt  DateTime?
+  invitedAt    DateTime? @db.Timestamptz(3)
+  submittedAt  DateTime? @db.Timestamptz(3)
   tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   placement    Placement        @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
 
   @@index([tenantId])
 }
@@ -480,8 +515,8 @@ model BrandProfile {
   learned       Json
   tenant        Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   advertiser    Advertiser @relation(fields: [advertiserId], references: [id], onDelete: Cascade)
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
 
   @@index([tenantId])
 }
@@ -495,7 +530,7 @@ model CreativeRevision {
   variant    Int?
   creative   Creative @relation(fields: [creativeId], references: [id], onDelete: Cascade)
   tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdAt  DateTime @default(now())
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId, creativeId])
 }
@@ -510,11 +545,11 @@ model SocialPackage {
   zipKey      String?
   status      String    @default("WAITING")
   error       String    @default("")
-  emailedAt   DateTime?
+  emailedAt   DateTime? @db.Timestamptz(3)
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
 
   @@index([tenantId])
 }
@@ -529,7 +564,7 @@ model TrackingLink {
   marketId     String
   placement    Placement       @relation(fields: [placementId], references: [id], onDelete: Cascade)
   events       TrackingEvent[]
-  createdAt    DateTime        @default(now())
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId])
 }
@@ -541,7 +576,7 @@ model TrackingEvent {
   marketId       String
   advertiserId   String
   type           EventType
-  occurredAt     DateTime     @default(now())
+  occurredAt     DateTime     @default(now()) @db.Timestamptz(3)
   link           TrackingLink @relation(fields: [trackingLinkId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, advertiserId, occurredAt])
@@ -557,7 +592,7 @@ model User {
   tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   advertisers Advertiser[]
   magicLinks  MagicLink[]
-  createdAt   DateTime    @default(now())
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -568,10 +603,10 @@ model MagicLink {
   tenantId  String
   userId    String
   tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
+  expiresAt DateTime @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime  @default(now())
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId])
 }
@@ -587,12 +622,12 @@ model Lead {
   categoryName String     @default("")
   status       LeadStatus @default(NEW)
   notes        String     @default("")
-  followUpDate DateTime?
+  followUpDate DateTime? @db.Timestamptz(3)
   source       String     @default("advertise")
   tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   market       Market?    @relation(fields: [marketId], references: [id], onDelete: SetNull)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
 
   @@index([tenantId, status])
 }
@@ -611,7 +646,7 @@ model WaitlistEntry {
   status       WaitlistStatus @default(WAITING)
   market       Market         @relation(fields: [marketId], references: [id], onDelete: Cascade)
   category     Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  createdAt    DateTime       @default(now())
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId, marketId])
 }
@@ -626,7 +661,7 @@ model EmailMessage {
   status    EmailStatus
   meta      Json?
   tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdAt DateTime    @default(now())
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId, kind])
 }

@@ -3,6 +3,7 @@ import type { PaymentKind, Placement } from "@prisma/client";
 import { withTenant, type Tx } from "@/lib/db";
 import { effectiveIssueStatus, publicAdvertiserSelect } from "@/lib/catalog";
 import { blockedCategoryIds } from "@/lib/categories/availability";
+import { renewFromPlacement, renewalBlocks } from "@/lib/issues/cycle";
 import { inventory, planAllocation } from "@/lib/layout/allocate";
 import { parseSlotConfig } from "@/lib/layout/geometry";
 import { placementSpotLabel } from "@/lib/layout/spots";
@@ -131,6 +132,7 @@ export async function reserveCategory(input: {
       select: { categoryId: true },
     });
     const conflicts = await tx.categoryConflict.findMany({ where: { tenantId: input.tenantId } });
+    const renewals = await renewalBlocks(tx, issue.id);
     const config = parseSlotConfig(market.slotConfig);
     const plan = planAllocation({
       cols: config.cols,
@@ -138,7 +140,7 @@ export async function reserveCategory(input: {
       product: { cellSpan: product.cellSpan, part: product.split, categoryCount: product.categoryCount },
       categoryIds: input.categoryIds,
       occupancies,
-      heldCategoryIds: [...blockedCategoryIds(holds.map((hold) => hold.categoryId), conflicts)],
+      heldCategoryIds: [...blockedCategoryIds([...holds.map((hold) => hold.categoryId), ...renewals], conflicts)],
     });
     if (!plan.ok) return { ok: false as const, error: reasonMessage(plan.reason), reason: plan.reason };
 
@@ -361,6 +363,17 @@ export async function completePayment(input: {
   }
   if (result.ok && result.followUp === "onboarding") await beginOnboarding(input.tenantId, result.placementId);
   if (result.ok && result.followUp === "social") await deliverSocialIfReady(input.tenantId, result.placementId);
+  if (result.ok && input.outcome === "completed") {
+    await withTenant(input.tenantId, (tx) => renewFromPlacement(tx, result.placementId));
+    await withTenant(input.tenantId, async (tx) => {
+      const placement = await tx.placement.findFirst({ where: { id: result.placementId }, include: { categories: true } });
+      if (!placement) return;
+      await tx.categoryRenewal.updateMany({
+        where: { nextIssueId: placement.issueId, categoryId: { in: placement.categories.map((item) => item.categoryId) }, status: { in: ["HELD", "OFFERED"] } },
+        data: { status: "COMMITTED" },
+      });
+    });
+  }
   return result;
 }
 
@@ -453,7 +466,7 @@ export async function adminRelease(tenantId: string, placementId: string) {
 export async function loadBoard(tenantId: string) {
   return withTenant(tenantId, async (tx) => {
     await releaseExpiredHolds(tx, tenantId);
-    const [markets, categories, issues, tenant, conflicts] = await Promise.all([
+    const [markets, categories, issues, tenant, conflicts, renewals] = await Promise.all([
       tx.market.findMany({
         where: { tenantId },
         orderBy: { sortOrder: "asc" },
@@ -483,8 +496,9 @@ export async function loadBoard(tenantId: string) {
       }),
       tx.tenant.findFirst({ where: { id: tenantId } }),
       tx.categoryConflict.findMany({ where: { tenantId } }),
+      tx.categoryRenewal.findMany({ where: { tenantId, status: { in: ["HELD", "OFFERED", "COMMITTED"] } } }),
     ]);
-    return { markets, categories, issues, tenant, conflicts };
+    return { markets, categories, issues, tenant, conflicts, renewals };
   });
 }
 

@@ -56,9 +56,9 @@ through Prisma. Production uses Neon. Auth is a magic link. Resend sends mail.
 Vercel Cron hits `/api/cron/weekly`, `/api/cron/monthly`, and
 `/api/cron/release-holds`.
 
-This section was copied from Origin commit `758560f` on `main` of
+This section was copied from Origin commit `f612871` on `main` of
 `chuck-gvlpv/NOCO-ads-platform`
-(`758560f319a199205ac2c9e3f755d90aac9c47ec`). Vercel keeps deploying from that
+(`f6128712a6ff2cbb472699af724991355ba87f98`). Vercel keeps deploying from that
 repo. Editing files here does not change production.
 
 When this GitHub repo becomes the Vercel project, set the project's Root

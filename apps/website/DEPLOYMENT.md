@@ -77,13 +77,17 @@ Set these on the Vercel project. Do not commit real values.
 | `DEMO_ADVERTISERS` | Must stay `false` in production. |
 | `APP_ORIGIN` | `https://nocoadsco.com`. Magic links are built from this. |
 
-Apply the schema on the production database:
+Apply the schema on the production database. Run these yourself with the Neon driver. They are safe to run more than once.
 
 ```bash
 npx prisma migrate deploy
 npm run db:rls
 npm run db:seed
 ```
+
+`migrate deploy` applies `20261207010000_category_ltv` (lifetime value, conflicts, category requests) and `20261214010000_issue_cycle` (print approval, comped spots, renewal holds). The SQL uses `IF NOT EXISTS` and ignores duplicate enum values. `db:seed` upserts Chuck's 75 categories, remaps old bookings by the slug map in `src/lib/categories/official.ts`, deactivates categories that are not on that list, and does not delete history. The daily cron `/api/cron/release-holds` (15:15 UTC) also creates the next months, releases renewal holds after the 14th, and emails Chuck on the 20th–22nd if a card is not ready.
+
+Stripe stays in test mode until you switch it. Production needs `PAYMENTS_MODE=stripe`, `STRIPE_SECRET_KEY` (test secret `sk_test_...`), `STRIPE_WEBHOOK_SECRET` from the endpoint `https://nocoadsco.com/api/stripe/webhook`, and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (`pk_test_...`). The webhook events are `checkout.session.completed` and `checkout.session.expired`. Do not put a live secret in the project.
 
 `db:rls` connects with `MIGRATE_URL` and installs the policies plus `list_directory()`. Run it again after a migration that adds a tenant-scoped table.
 

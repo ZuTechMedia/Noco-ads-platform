@@ -16,7 +16,7 @@ BEGIN
     'Occupancy','PlacementCategory','Payment','Creative','TrackingLink','TrackingEvent',
     'User','MagicLink','Lead','WaitlistEntry','EmailMessage',
     'Onboarding','BrandProfile','CreativeRevision','SocialPackage',
-    'CategoryConflict','CategoryRequest'
+    'CategoryConflict','CategoryRequest','CategoryRenewal'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);

@@ -7,8 +7,6 @@ import { categoryRows, facesFor } from "@/lib/view/selectors";
 
 export const metadata = { title: "Availability" };
 
-const label = { open: "Open", held: "Held · $50 deposit", booked: "Booked" };
-
 export default async function AvailabilityPage() {
   const site = await getSite();
   if (site.type === "unknown") return null;
@@ -25,7 +23,6 @@ export default async function AvailabilityPage() {
           if (!issue) return null;
           const rows = categoryRows(board, market.id, issue.id, board.conflicts);
           const face = facesFor(board, market.id, issue.id);
-          let group = "";
           return (
             <section key={market.id} className="rounded-2xl border border-[var(--line)] bg-white p-5">
               <div className="flex flex-wrap items-end justify-between gap-3">
@@ -35,21 +32,15 @@ export default async function AvailabilityPage() {
                 </div>
                 <Link className="text-sm font-semibold text-[var(--brand)]" href={crossSiteHref(dev, site.tenant.hubDomain, `/book/${market.slug}`)}>Reserve on {site.tenant.name}</Link>
               </div>
-              <ul className="mt-4 grid gap-2">
-                {rows.map((row) => {
-                  const heading = row.groupName !== group;
-                  group = row.groupName;
-                  return (
-                    <li key={row.id}>
-                      {heading ? <p className="mb-1 mt-3 text-xs uppercase tracking-wide text-muted">{row.groupName}</p> : null}
-                      <div className="flex items-center justify-between rounded-lg border border-[var(--line)] px-3 py-2 text-sm">
-                        <span>{row.name}{row.viaConflict ? <span className="ml-2 text-xs text-muted">Conflicts with a claimed category</span> : null}</span>
-                        <span className="text-xs uppercase tracking-wide text-muted">{label[row.status]}</span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+              <label className="mt-4 block text-sm font-semibold">
+                Categories
+                <select className="mt-1 h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3" aria-label={`${market.name} categories`} defaultValue="">
+                  <option value="">{rows.length} categories, A to Z</option>
+                  {[...rows].sort((a, b) => a.name.localeCompare(b.name)).map((row) => (
+                    <option key={row.id} value={row.id}>{row.name} — {row.status === "open" ? "Open" : "Closed"}</option>
+                  ))}
+                </select>
+              </label>
               <p className="mt-3 text-xs text-muted">Standard {formatMoney(market.products.find((product) => product.key === "standard")?.priceCents ?? 0)} · Half {formatMoney(market.products.find((product) => product.key === "half")?.priceCents ?? 0)} · Double {formatMoney(market.products.find((product) => product.key === "double")?.priceCents ?? 0)}</p>
             </section>
           );

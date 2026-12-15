@@ -1,5 +1,6 @@
 import { retryEmail } from "@/app/actions/admin";
 import { withTenant } from "@/lib/db";
+import { formatDateTime } from "@/lib/format";
 import { getSite } from "@/lib/tenancy/get-site";
 
 export const metadata = { title: "Emails" };
@@ -27,7 +28,7 @@ export default async function EmailsPage() {
           const error = errorText(email.meta);
           return (
             <article key={email.id} className="rounded-2xl bg-white p-4">
-              <p className="text-sm">{email.status} · {email.kind} · {email.to}</p>
+              <p className="text-sm">{email.status} · {email.kind} · {email.to} · {formatDateTime(email.createdAt)}</p>
               <h2 className="font-serif text-xl">{email.subject}</h2>
               {error ? <p className="mt-2 text-sm text-red-800" role="alert">{error}</p> : null}
               {email.status !== "SENT" ? (

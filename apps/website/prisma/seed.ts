@@ -1,6 +1,7 @@
 import { config } from "dotenv";
 import { PrismaClient, type MarketStatus, type Prisma } from "@prisma/client";
-import { BREAK_EVEN_SLOTS, DEPOSIT_CENTS, STARTER_CATEGORIES, defaultProducts } from "../src/lib/catalog";
+import { BREAK_EVEN_SLOTS, DEPOSIT_CENTS, defaultProducts } from "../src/lib/catalog";
+import { OLD_CATEGORY_MAP, SLUG_RENAMES, UNMAPPED_OLD_SLUGS, officialCategories } from "../src/lib/categories/official";
 import { DEFAULT_SLOT_CONFIG } from "../src/lib/layout/geometry";
 import { denverNoon } from "../src/lib/format";
 
@@ -204,29 +205,52 @@ async function main() {
     },
   });
 
-  for (const [index, category] of STARTER_CATEGORIES.entries()) {
+  const official = officialCategories();
+  for (const [oldSlug, newSlug] of Object.entries(SLUG_RENAMES)) {
+    const current = await db.category.findUnique({ where: { tenantId_slug: { tenantId: tenant.id, slug: oldSlug } } });
+    if (!current) continue;
+    const taken = await db.category.findUnique({ where: { tenantId_slug: { tenantId: tenant.id, slug: newSlug } } });
+    if (taken && taken.id !== current.id) {
+      throw new Error(`Cannot rename category ${oldSlug} to ${newSlug}; that slug is already in use.`);
+    }
+    await db.category.update({ where: { id: current.id }, data: { slug: newSlug } });
+  }
+  for (const [index, category] of official.entries()) {
     await db.category.upsert({
       where: { tenantId_slug: { tenantId: tenant.id, slug: category.slug } },
-      update: {
-        name: category.name,
-        description: category.description,
-        groupName: category.groupName,
-        ltvScore: category.ltvScore,
-        sortOrder: index + 1,
-        active: true,
-      },
-      create: {
-        tenantId: tenant.id,
-        slug: category.slug,
-        name: category.name,
-        description: category.description,
-        groupName: category.groupName,
-        ltvScore: category.ltvScore,
-        sortOrder: index + 1,
-      },
+      update: { name: category.name, description: category.description, groupName: category.groupName, sortOrder: index + 1, active: true },
+      create: { tenantId: tenant.id, ...category, sortOrder: index + 1 },
     });
   }
-  const categories = await db.category.findMany({ where: { tenantId: tenant.id } });
+  const byName = new Map((await db.category.findMany({ where: { tenantId: tenant.id } })).map((category) => [category.name, category]));
+  const oldRows = await db.category.findMany({ where: { tenantId: tenant.id, slug: { notIn: official.map((category) => category.slug) } } });
+  for (const old of oldRows) {
+    const targetName = OLD_CATEGORY_MAP[old.slug];
+    const target = targetName ? byName.get(targetName) : undefined;
+    if (target) {
+      const placements = await db.placementCategory.findMany({ where: { categoryId: old.id } });
+      for (const row of placements) {
+        const clash = await db.placementCategory.findFirst({ where: { placementId: row.placementId, categoryId: target.id } });
+        if (clash) continue;
+        const issueClash = await db.placementCategory.findFirst({
+          where: { issueId: row.issueId, categoryId: target.id, placementId: { not: row.placementId } },
+        });
+        if (issueClash) continue;
+        await db.placementCategory.update({ where: { placementId_categoryId: { placementId: row.placementId, categoryId: old.id } }, data: { categoryId: target.id } });
+      }
+      await db.waitlistEntry.updateMany({ where: { categoryId: old.id }, data: { categoryId: target.id } });
+      await db.categoryRenewal.updateMany({ where: { categoryId: old.id }, data: { categoryId: target.id } }).catch(() => undefined);
+    }
+    const stillUsed = await db.placementCategory.count({ where: { categoryId: old.id } });
+    if (stillUsed === 0 && !UNMAPPED_OLD_SLUGS.includes(old.slug)) {
+      await db.category.update({ where: { id: old.id }, data: { active: false } });
+    }
+    if (UNMAPPED_OLD_SLUGS.includes(old.slug)) {
+      await db.category.update({ where: { id: old.id }, data: { active: false } });
+    }
+    if (!targetName) console.log(`No category match for ${old.slug} (${old.name}). Left inactive.`);
+  }
+  const categories = await db.category.findMany({ where: { tenantId: tenant.id, active: true } });
 
   for (const market of markets) {
     const saved = await db.market.upsert({

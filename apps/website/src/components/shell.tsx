@@ -51,6 +51,7 @@ function linksFor(site: ResolvedSite) {
     return [
       ["/","Home"],
       ["/postcard","Postcard"],
+      ["/archive","Archive"],
       ["/advertisers","Advertisers"],
       ["/availability","Availability"],
       ["/pricing","Pricing"],
@@ -61,6 +62,7 @@ function linksFor(site: ResolvedSite) {
     ["/", "Home"],
     ["/how-it-works", "How it works"],
     ["/markets", "Markets"],
+    ["/archive", "Archive"],
     ["/availability", "Availability"],
     ["/pricing", "Pricing"],
     ["/contact", "Contact"],

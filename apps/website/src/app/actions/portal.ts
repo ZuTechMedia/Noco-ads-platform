@@ -16,6 +16,15 @@ import { aggregateEvents, recentDayKeys } from "@/lib/tracking/stats";
 import { getSite, requestOrigin } from "@/lib/tenancy/get-site";
 import type { FormState } from "@/components/forms";
 
+export async function declineRenewalAction(formData: FormData) {
+  const site = await getSite();
+  const session = await currentSession();
+  if (site.type === "unknown" || !session) redirect("/portal/login");
+  const { declineRenewal } = await import("@/lib/issues/cycle");
+  await declineRenewal(site.tenant.id, String(formData.get("id") || ""));
+  redirect("/portal");
+}
+
 export async function loginAction(_state: FormState & { devLink?: string }, formData: FormData): Promise<FormState & { devLink?: string }> {
   const site = await getSite();
   if (site.type === "unknown") return { error: "This domain is not configured." };

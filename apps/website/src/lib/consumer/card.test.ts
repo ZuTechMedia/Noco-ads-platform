@@ -12,11 +12,13 @@ describe("consumer postcard", () => {
     expect(offerLinkLabel("Free estimate", "")).toBe("");
   });
 
-  it("shows the postcard for the current month, not the next month that is still for sale", () => {
+  it("flips the public card on the 3rd and leaves the later month for booking", () => {
     const issues = [
-      { id: "dec", year: 2026, month: 12, dropDate: new Date("2026-12-03T12:00:00Z") },
-      { id: "jan", year: 2027, month: 1, dropDate: new Date("2027-01-06T12:00:00Z") },
+      { id: "nov", year: 2026, month: 11 },
+      { id: "dec", year: 2026, month: 12 },
+      { id: "jan", year: 2027, month: 1 },
     ];
-    expect(consumerIssue(issues, new Date("2026-12-02T18:00:00Z"))?.id).toBe("dec");
+    expect(consumerIssue(issues, new Date("2026-12-02T18:00:00Z"))?.id).toBe("nov");
+    expect(consumerIssue(issues, new Date("2026-12-03T18:00:00Z"))?.id).toBe("dec");
   });
 });

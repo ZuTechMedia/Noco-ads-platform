@@ -17,6 +17,18 @@ export function formatDate(date: Date) {
   }).format(date);
 }
 
+export function formatDateTime(date: Date) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Denver",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(date);
+}
+
 export function formatInches(value: number) {
   const rounded = Math.round(value * 1000) / 1000;
   return `${rounded}″`;

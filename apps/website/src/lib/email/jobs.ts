@@ -84,5 +84,7 @@ export async function releaseAllHolds() {
   for (const tenant of directory) {
     released += await withTenant(tenant.id, (tx) => releaseExpiredHolds(tx, tenant.id));
   }
-  return released;
+  const { runDailyCycle } = await import("@/lib/issues/cycle");
+  const cycle = await runDailyCycle();
+  return { released, ...cycle };
 }

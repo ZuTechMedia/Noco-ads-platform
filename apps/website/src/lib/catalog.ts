@@ -92,13 +92,10 @@ export function defaultProducts(config: SlotConfig = DEFAULT_SLOT_CONFIG) {
 export const DEPOSIT_CENTS = 5000;
 export const BREAK_EVEN_SLOTS = 9;
 
-export function effectiveIssueStatus(
-  issue: { status: "OPEN" | "LOCKED" | "MAILED"; printDeadline: Date },
-  now = new Date(),
-) {
-  if (issue.status === "MAILED" || issue.status === "LOCKED") return issue.status;
-  if (now >= issue.printDeadline) return "LOCKED" as const;
-  return "OPEN" as const;
+export function effectiveIssueStatus(issue: { status: string; printDeadline: Date }, now = new Date()) {
+  if (issue.status !== "OPEN") return issue.status;
+  if (now >= issue.printDeadline) return "LOCKED";
+  return "OPEN";
 }
 
 export function toAvailabilityRow(input: { name: string; hold: "open" | "held" | "filled" | "booked" }) {

@@ -30,6 +30,7 @@ export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>
   if (!tenantId) throw new Error("A tenant is required.");
   return prisma.$transaction(
     async (tx) => {
+      await tx.$executeRaw`SELECT set_config('TimeZone', 'UTC', true)`;
       await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
       return fn(tx);
     },

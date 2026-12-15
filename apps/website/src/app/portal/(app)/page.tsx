@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { previewWeekly } from "@/app/actions/portal";
+import { declineRenewalAction, previewWeekly } from "@/app/actions/portal";
 import { ActivityChart } from "@/components/activity-chart";
 import { PipelineSteps } from "@/components/pipeline-steps";
 import { paidInFull } from "@/lib/pipeline/stages";
@@ -7,6 +7,7 @@ import { currentSession } from "@/lib/auth/guards";
 import { loadAdvertiserPlacements } from "@/lib/booking/service";
 import { withTenant } from "@/lib/db";
 import { aggregateEvents, recentDayKeys } from "@/lib/tracking/stats";
+import { formatDateTime } from "@/lib/format";
 import { getSite } from "@/lib/tenancy/get-site";
 import { redirect } from "next/navigation";
 
@@ -22,11 +23,28 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
   const events = linkIds.length
     ? await withTenant(site.tenant.id, (tx) => tx.trackingEvent.findMany({ where: { tenantId: site.tenant.id, trackingLinkId: { in: linkIds } } }))
     : [];
+  const advertiserIds = mine.map((placement) => placement.advertiserId);
+  const renewals = advertiserIds.length
+    ? await withTenant(site.tenant.id, (tx) => tx.categoryRenewal.findMany({ where: { tenantId: site.tenant.id, advertiserId: { in: advertiserIds }, status: { in: ["HELD", "COMMITTED", "OFFERED", "RELEASED"] } }, include: { issue: true }, orderBy: { deadline: "asc" } }))
+    : [];
   const stats = aggregateEvents(events.map((event) => ({ type: event.type, occurredAt: event.occurredAt })), days);
   const color = site.type === "market" ? site.market.primaryColor : site.tenant.primaryColor;
   return (
     <div>
       <h1 className="font-serif text-4xl">This week</h1>
+      {renewals.length ? (
+        <section className="mt-6 rounded-2xl bg-white p-4">
+          <h2 className="font-serif text-2xl">Category holds</h2>
+          <ul className="mt-3 grid gap-2 text-sm">
+            {renewals.map((renewal) => (
+              <li key={renewal.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span>{renewal.status} until {formatDateTime(renewal.deadline)}. Pay the deposit or the full price on the next booking to keep it.</span>
+                {renewal.status === "HELD" ? <form action={declineRenewalAction}><input type="hidden" name="id" value={renewal.id} /><button type="submit">I will not renew</button></form> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {query.report ? <p className="mt-3 rounded-xl bg-white p-3 text-sm" role="status">Weekly summary stored. Open Admin → Emails to read it, or check the inbox if Resend is configured.</p> : null}
       {query.error ? <p className="mt-3 text-sm text-red-800">{query.error}</p> : null}
       <dl className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-5">
