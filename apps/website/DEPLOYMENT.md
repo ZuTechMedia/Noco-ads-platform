@@ -2,7 +2,7 @@
 
 The app is one Next.js project on Vercel. Domains stay registered at GoDaddy. This file is the DNS change list. Read the warning before editing anything.
 
-Production still deploys from the Origin repo `chuck-gvlpv/NOCO-ads-platform`. This copy lives at `apps/website` in the GitHub repo. If Vercel is pointed at this GitHub repo, set the project's Root Directory to `apps/website` first. The Next.js app, the lockfile, and `vercel.json` are in that directory. The repository root is not a Next.js app, so a deploy from the repo root will not build the site and will not register the crons.
+Website changes are made in this directory, inside `nickzeus/NOCO-Ads-Co-EDDM`. The live Vercel project `noco-ads-platform` (team ZuTech Media) is still connected to Origin `chuck-gvlpv/NOCO-ads-platform`. In the Vercel project Git settings, connect `nickzeus/NOCO-Ads-Co-EDDM` and set Root Directory to `apps/website` in the same change. The Next.js app, the lockfile, and `vercel.json` are in this directory. The repository root is not a Next.js app, so a deploy from the repo root will not build the site and will not register the crons. Do not set the root directory while the project is still connected to Origin.
 
 ## Do not touch these records
 
