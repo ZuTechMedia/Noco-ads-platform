@@ -1,12 +1,12 @@
 {
-  "_comment": "EDDM zone definitions, one zone per zip so a zip -> zone lookup (Make.com Data Store 'zone-lookup') is unambiguous. Assignment is zip-level and approximate: Old Town Square sits on the 80521/80524 boundary at College Ave, so some west-of-College downtown businesses will land in Ram Roundup. Refine to route-level (route_ids, see fort-collins-eddm-routes.json) later if that matters.",
+  "_comment": "EDDM zone definitions. These are marketable zones (where a business can be pitched), not mailing boundaries, so 80521 is in both Ram Roundup and Old Town Dispatch (decided 2026-12-09). Old Town Square sits on the 80521/80524 boundary at College Ave. The Make.com Data Store 'zone-lookup' holds one zone per zip, so it still returns Ram Roundup for 80521. Refine to route-level (route_ids, see fort-collins-eddm-routes.json) later if that matters.",
   "verified": true,
   "verified_note": "Zip-to-zone mapping approved by Nick 2026-10-12 based on USPS EDDM map review; not yet route-level.",
   "zones": [
     {
       "name": "Old Town Dispatch",
       "description": "Downtown historic district (east of College Ave) and north/northeast Fort Collins",
-      "zip_codes": ["80524"],
+      "zip_codes": ["80524", "80521"],
       "route_ids": []
     },
     {

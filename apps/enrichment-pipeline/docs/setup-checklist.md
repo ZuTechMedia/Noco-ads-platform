@@ -75,20 +75,20 @@ Real Fort Collins carrier-route data is in `config/fort-collins-eddm-routes.json
 (162 routes across 80521, 80524, 80525, 80526, 80528; pulled 2026-09-16 from the USPS
 EDDM tool).
 
-`config/zones.json` is one zone per zip, approved 2026-10-12 (mirrors the Make.com
-`zone-lookup` Data Store):
+`config/zones.json` treats zones as marketable areas, not mailing boundaries, so 80521 is
+in both Ram Roundup and Old Town Dispatch (decided 2026-12-09). The Make.com `zone-lookup`
+Data Store holds one zone per zip and still returns Ram Roundup for 80521:
 
 | Zip | Zone |
 |---|---|
-| 80521 | Ram Roundup |
+| 80521 | Ram Roundup and Old Town Dispatch |
 | 80524 | Old Town Dispatch |
 | 80525 | Harmony Herald |
 | 80526 | Foothills Flyer |
 | 80528 | Harmony Herald |
 
 This is zip-level only. Old Town Square sits on the 80521/80524 boundary at College Ave,
-so some west-of-College downtown businesses land in Ram Roundup. If that matters,
-refine to route-level (`route_ids`) later.
+which is why 80521 sits in both zones. Refine to route-level (`route_ids`) later if needed.
 
 ## Scheduling & activation
 

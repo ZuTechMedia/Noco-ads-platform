@@ -54,10 +54,10 @@ The original setup doc (from Dad) had a few issues worth knowing before building
    it doesn't know Fort Collins street-level geography. EDDM zones should come from
    actual USPS carrier route boundaries (via the [USPS EDDM tool](https://eddm.usps.com/eddm/customer/routeSearch.action)),
    mapped to zip codes or lat/lng bounds, and looked up deterministically. See
-   `config/zones.json` (one zone per zip, approved 2026-10-12, zip-level only) and
+   `config/zones.json` (marketable zones, zip-level; 80521 is in both Ram Roundup and Old Town Dispatch as of 2026-12-09) and
    `config/fort-collins-eddm-routes.json` (real route data pulled 2026-09-16).
-   Known limit: Old Town Square sits on the 80521/80524 boundary, so some west-of-College
-   downtown businesses land in Ram Roundup. Refine to route-level later if it matters.
+   Old Town Square sits on the 80521/80524 boundary, so 80521 is in both zones. Refine to
+   route-level later if it matters.
 3. **Facebook Graph `pages/search`** requires an approved Facebook App with specific
    permissions — it won't work as a bare HTTP call with just an access token.
 4. **Apollo.io people-search API** is generally paid-plan only; free tier is UI-based.
@@ -70,7 +70,7 @@ Paths below are relative to this directory (`apps/enrichment-pipeline`).
 - `server/`, `web/`, `shared/` — the pnpm monorepo (platform scaffold)
 - `docs/setup-checklist.md` — enrichment pipeline build checklist (Make.com scenario, Airtable schema, API keys)
 - `docs/SETUP.md`, `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/AGENTS.md`, `docs/API.md` — platform docs
-- `config/zones.json` — EDDM zone → zip code mapping (one zone per zip; mirrors the Make.com `zone-lookup` Data Store)
+- `config/zones.json` — EDDM zone → zip code mapping (marketable zones; 80521 is in two; the Make.com `zone-lookup` Data Store has one zone per zip)
 - `config/fort-collins-eddm-routes.json` — real carrier-route data pulled from USPS (2026-09-16)
 - `config/business-categories.json` — Google place type → category table; unused for now (OpenAI does categorization), kept as a possible free pre-filter
 - `docker-compose.yml` — local Postgres/Redis/backend/frontend
