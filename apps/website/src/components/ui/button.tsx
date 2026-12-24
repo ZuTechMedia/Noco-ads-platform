@@ -11,7 +11,7 @@ const buttonVariants = cva(
         default: "bg-[var(--button)] text-[var(--button-ink)]",
         outline: "border border-[var(--line)] bg-transparent text-inherit",
         ghost: "bg-transparent hover:bg-black/5",
-        paper: "bg-white text-[var(--brand-deep)]",
+        paper: "bg-[#ffffff] text-[var(--hero)]",
       },
       size: {
         default: "h-11 px-5 text-sm",

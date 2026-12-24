@@ -44,7 +44,7 @@ function Schematic() {
     ["Berthoud", 30, 66],
   ];
   return (
-    <svg viewBox="0 0 100 80" className="mt-8 h-64 w-full rounded-2xl bg-[var(--brand-deep)]" role="img" aria-label="Schematic of Northern Colorado markets">
+    <svg viewBox="0 0 100 80" className="mt-8 h-64 w-full rounded-2xl bg-[var(--hero)]" role="img" aria-label="Schematic of Northern Colorado markets">
       {dots.map(([label, x, y]) => (
         <g key={label as string}>
           <circle cx={x} cy={y} r="1.6" fill="#F4C56D" />

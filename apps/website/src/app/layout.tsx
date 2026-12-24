@@ -30,6 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" className={`${outfit.variable} ${fraunces.variable} h-full`} data-theme={theme} data-dev={dev ? "1" : "0"}>
       <body
         className="min-h-full"
+        suppressHydrationWarning
         style={
           brand
             ? ({
@@ -38,6 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 "--accent": brand.accentColor,
                 "--paper": brand.paperColor,
                 "--ink": brand.inkColor,
+                "--hero": brand.deepColor,
                 "--muted": brand.mutedColor,
                 "--italic": brand.italicColor,
                 "--stat": brand.statColor,
@@ -45,6 +47,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             : undefined
         }
       >
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var k="noco-color-mode",m=localStorage.getItem(k);if(m!=="light"&&m!=="dark")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.mode=m;}catch(e){}})();`,
+          }}
+        />
         {children}
       </body>
     </html>

@@ -4,6 +4,7 @@ import { telHref } from "@/lib/format";
 import { crossSiteHref } from "@/lib/tenancy/urls";
 import { Button } from "@/components/ui/button";
 import { MobileNav } from "@/components/mobile-nav";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function Mark({ theme = "hub" }: { theme?: string }) {
   if (theme === "dispatch") {
@@ -103,12 +104,12 @@ export function Shell({
   return (
     <>
       <a className="skip-link" href="#content">Skip to content</a>
-      <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
           <Link href="/" className="flex items-center gap-2 text-[var(--brand)]">
             <Mark theme={theme} />
             <span className="leading-tight">
-              <span className="block font-serif text-lg text-[var(--brand-deep)]">{name}</span>
+              <span className="block font-serif text-lg text-[var(--ink)]">{name}</span>
               {site.type === "hub" ? <span className="block text-[10px] tracking-[0.18em] uppercase text-muted">Company</span> : null}
             </span>
           </Link>
@@ -121,12 +122,13 @@ export function Shell({
             <Button asChild className="hidden sm:inline-flex">
               <Link href={cta}>{ctaLabel}</Link>
             </Button>
+            <ThemeToggle />
             <MobileNav links={nav} cta={cta} ctaLabel={ctaLabel} />
           </div>
         </div>
       </header>
       <div id="content">{children}</div>
-      <footer className="mt-16 border-t border-[var(--line)] bg-white">
+      <footer className="mt-16 border-t border-[var(--line)] bg-[var(--surface)]">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 md:grid-cols-4">
           <div>
             <p className="font-serif text-xl">{name}</p>

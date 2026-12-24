@@ -20,7 +20,7 @@ export function MobileNav({
         Menu
       </Button>
       {open ? (
-        <div id="mobile-nav" className="absolute inset-x-0 top-full border-b border-[var(--line)] bg-white px-4 py-4 shadow-lg">
+        <div id="mobile-nav" className="absolute inset-x-0 top-full border-b border-[var(--line)] bg-[var(--surface)] px-4 py-4 shadow-lg">
           <nav aria-label="Mobile" className="grid gap-3">
             {links.map((link) => (
               <Link key={link.href} href={link.href} onClick={() => setOpen(false)} className="min-h-11 py-2">

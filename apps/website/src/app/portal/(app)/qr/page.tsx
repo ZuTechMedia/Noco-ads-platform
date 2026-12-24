@@ -18,7 +18,7 @@ export default async function QrPage() {
       <h1 className="font-serif text-4xl">QR code</h1>
       <p className="mt-2 text-sm text-muted">Print this on the ad. It opens https://{domain}/r/{code}</p>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img alt={`QR code for ${placement.advertiser.businessName}`} src={`/api/qr/${code}?format=png`} className="mt-4 h-56 w-56 bg-white p-2" />
+      <img data-keep-light alt={`QR code for ${placement.advertiser.businessName}`} src={`/api/qr/${code}?format=png`} className="mt-4 h-56 w-56 bg-white p-2" />
       <div className="mt-4 flex gap-4 text-sm">
         <a className="font-semibold text-[var(--brand)]" href={`/api/qr/${code}?format=svg`}>Download SVG</a>
         <a className="font-semibold text-[var(--brand)]" href={`/api/qr/${code}?format=png`}>Download PNG</a>
