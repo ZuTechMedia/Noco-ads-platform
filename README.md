@@ -5,10 +5,8 @@ Each part of the business is its own section under `apps/`. Sections do not shar
 a package manager, a lockfile, or environment variables.
 
 Website changes belong in `apps/website` in this repository. The live Vercel
-project is `noco-ads-platform` on the ZuTech Media team. It is still connected
-to Origin `chuck-gvlpv/NOCO-ads-platform`. Switch that project's Git connection
-to `nickzeus/NOCO-Ads-Co-EDDM` and set Root Directory to `apps/website` before
-pushes here replace the Origin deploys.
+project is `noco-ads-platform` on the ZuTech Media team. It deploys from
+`ZuTechMedia/Noco-ads-platform` with Root Directory `apps/website`.
 
 ## apps/enrichment-pipeline
 
@@ -58,17 +56,15 @@ through Prisma. Production uses Neon. Auth is a magic link. Resend sends mail.
 Vercel Cron hits `/api/cron/weekly`, `/api/cron/monthly`, and
 `/api/cron/release-holds`.
 
-This section matches Origin commit `f612871` on `main` of
-`chuck-gvlpv/NOCO-ads-platform`
+This section matches the former Origin site through commit `f612871`
 (`f6128712a6ff2cbb472699af724991355ba87f98`), plus the extended homepage film
-already on this repo. Further website edits go here, not in the Origin repo.
+in `public/video`. Further website edits go here.
 
-The Vercel project must use Root Directory `apps/website`. That directory
-holds `package.json`, the npm lockfile, and `vercel.json` (the weekly, monthly,
-and hold-release crons). The repository root is not a Next.js app. A deploy
-that leaves the root directory at the repo root will not build the site and
-will not register those crons. Do not set that root directory while the
-project is still connected to the Origin repo, which has the app at its root.
+Vercel builds `apps/website`. That directory holds `package.json`, the npm
+lockfile, and `vercel.json` (the weekly, monthly, and hold-release crons).
+The repository root is not a Next.js app. A deploy that leaves the root
+directory at the repo root will not build the site and will not register
+those crons.
 
 From `apps/website`, with Postgres 16 and the two roles in that section's
 README:

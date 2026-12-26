@@ -11,6 +11,8 @@
   --stat: #101820;
   --button: var(--brand);
   --button-ink: #ffffff;
+  --surface: #ffffff;
+  --hero: var(--brand-deep);
   --line: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 
@@ -57,6 +59,53 @@ body {
 }
 
 ::selection { background: var(--accent); color: var(--brand-deep); }
+
+html[data-mode="dark"] { color-scheme: dark; }
+
+html[data-mode="dark"] body {
+  --paper: #0e1622 !important;
+  --surface: #182433 !important;
+  --ink: #f3f6fa !important;
+  --muted: #a9b7c6 !important;
+  --line: color-mix(in srgb, white 16%, transparent) !important;
+  --stat: #070c12 !important;
+  --italic: color-mix(in srgb, var(--accent) 70%, white) !important;
+}
+
+html[data-mode="dark"] .bg-white {
+  background-color: var(--surface);
+}
+
+html[data-mode="dark"] [data-keep-light] {
+  --paper: #f5f7fb;
+  --surface: #ffffff;
+  --ink: #152033;
+  --muted: #5e6e80;
+  --brand-deep: var(--hero);
+  --line: color-mix(in srgb, #152033 16%, transparent);
+  color: var(--ink);
+  color-scheme: light;
+}
+
+html[data-mode="dark"] [data-keep-light] .bg-white,
+html[data-mode="dark"] [data-keep-light].bg-white {
+  background-color: #fff;
+  color: #152033;
+}
+
+.theme-moon { opacity: 0; }
+html[data-mode="dark"] .theme-sun { opacity: 0; }
+html[data-mode="dark"] .theme-moon { opacity: 1; }
+html:not([data-mode="dark"]) .theme-toggle > .theme-sun { opacity: 0; }
+html:not([data-mode="dark"]) .theme-toggle > .theme-moon { opacity: 0.55; }
+html[data-mode="dark"] .theme-toggle > .theme-sun { opacity: 0.4; }
+html[data-mode="dark"] .theme-toggle > .theme-moon { opacity: 0; }
+
+.theme-thumb {
+  transform: translateX(0);
+  transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-mode="dark"] .theme-thumb { transform: translateX(1.5rem); }
 
 .skip-link {
   position: absolute;

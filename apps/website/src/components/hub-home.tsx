@@ -22,7 +22,7 @@ export function HubHome({
   const homes = active[0]?.householdCount ?? 10000;
   return (
     <>
-      <section className="relative overflow-hidden bg-[var(--brand-deep)] text-white">
+      <section className="relative overflow-hidden bg-[var(--hero)] text-white">
         <FrontRange />
         <div className="relative mx-auto max-w-6xl px-4 pb-28 pt-16 md:pt-24">
           <p className="text-xs font-semibold tracking-[0.22em] uppercase text-white/80">{tenant.regionLabel}&apos;s shared mailer</p>
@@ -75,7 +75,7 @@ export function HubHome({
           {active.map((market) => (
             <Link key={market.id} href={crossSiteHref(dev, market.domain || tenant.hubDomain)} className="rounded-2xl border border-[var(--line)] bg-white p-5 hover:border-[var(--brand)]">
               <p className="text-xs tracking-[0.16em] uppercase text-muted">{market.zips.join(" · ")}</p>
-              <h3 className="mt-2 font-serif text-3xl" style={{ color: market.deepColor }}>{market.name}</h3>
+              <h3 className="mt-2 font-serif text-3xl text-[var(--ink)]">{market.name}</h3>
               <p className="mt-2 text-sm text-muted">{market.tagline}</p>
               <p className="mt-3 text-sm font-semibold text-[var(--brand)]">See this month&apos;s card</p>
             </Link>

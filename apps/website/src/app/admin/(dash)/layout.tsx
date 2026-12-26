@@ -18,7 +18,7 @@ export default async function DashLayout({ children }: { children: React.ReactNo
   const [session, site] = await Promise.all([currentSession(), getSite()]);
   if (!session || site.type === "unknown" || !canAdmin(session, site.tenant.id)) redirect("/admin/login");
   return (
-    <div className="min-h-screen bg-[#f4f1ea] text-[#1c1915]">
+    <div data-keep-light className="min-h-screen bg-[#f4f1ea] text-[#1c1915]">
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 md:grid-cols-[12rem_1fr]">
         <aside>
           <p className="font-serif text-xl">{site.tenant.name}</p>

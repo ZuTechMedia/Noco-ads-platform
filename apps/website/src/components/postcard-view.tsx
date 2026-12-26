@@ -47,7 +47,7 @@ function Face({
   return (
     <section aria-labelledby={`${label}-heading`}>
       <h2 id={`${label}-heading`} className="font-serif text-2xl">{label}</h2>
-      <div className="relative mt-3 w-full overflow-hidden rounded-xl shadow-xl" style={{ aspectRatio: `${config.postcardWidthIn} / ${config.postcardHeightIn}`, background: "var(--paper)", border: "1px solid var(--line)" }}>
+      <div data-keep-light className="relative mt-3 w-full overflow-hidden rounded-xl shadow-xl" style={{ aspectRatio: `${config.postcardWidthIn} / ${config.postcardHeightIn}`, background: "var(--paper)", border: "1px solid var(--line)" }}>
         <div
           className="absolute flex items-center justify-between gap-3 px-3 text-white"
           style={{
@@ -55,7 +55,7 @@ function Face({
             top: `${(config.marginTopIn / config.postcardHeightIn) * 100}%`,
             width: `${((config.postcardWidthIn - config.marginXIn * 2) / config.postcardWidthIn) * 100}%`,
             height: `${(config.headerHeightIn / config.postcardHeightIn) * 100}%`,
-            background: "var(--brand-deep)",
+            background: "var(--hero)",
           }}
         >
           <div className="min-w-0">
@@ -70,7 +70,7 @@ function Face({
             </div>
           ) : cardQr ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src="/api/card-qr" alt="QR code for this month's digital postcard" className="h-12 w-12 shrink-0 bg-white p-0.5 sm:h-16 sm:w-16" />
+            <img data-keep-light src="/api/card-qr" alt="QR code for this month's digital postcard" className="h-12 w-12 shrink-0 bg-white p-0.5 sm:h-16 sm:w-16" />
           ) : null}
         </div>
         {items.map((item) => {
