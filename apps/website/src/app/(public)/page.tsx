@@ -2,6 +2,7 @@ import Link from "next/link";
 import { HubHome } from "@/components/hub-home";
 import { ConsumerOffers } from "@/components/consumer-offers";
 import { Postcard } from "@/components/postcard-view";
+import { currentSession } from "@/lib/auth/guards";
 import { loadBoard } from "@/lib/booking/service";
 import { consumerCardUrl, consumerIssue } from "@/lib/consumer/card";
 import { monthName } from "@/lib/format";
@@ -12,7 +13,8 @@ import { facesFor, showDemoAdvertisers } from "@/lib/view/selectors";
 export default async function HomePage() {
   const site = await getSite();
   if (site.type === "unknown") return null;
-  const [board, dev] = await Promise.all([loadBoard(site.tenant.id), devPreview()]);
+  const [board, dev, session] = await Promise.all([loadBoard(site.tenant.id), devPreview(), currentSession()]);
+  const signedIn = Boolean(session && session.tenantId === site.tenant.id);
   if (site.type === "hub") {
     const sample = board.markets.find((market) => market.status === "ACTIVE");
     const standard = sample?.products.find((product) => product.key === "standard");
@@ -23,6 +25,7 @@ export default async function HomePage() {
         dev={dev}
         standardPrice={standard?.priceCents ?? 60000}
         categoryCount={board.categories.length}
+        signedIn={signedIn}
       />
     );
   }

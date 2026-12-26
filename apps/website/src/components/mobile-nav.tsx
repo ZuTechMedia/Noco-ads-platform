@@ -8,10 +8,14 @@ export function MobileNav({
   links,
   cta,
   ctaLabel,
+  portalHref,
+  portalLabel,
 }: {
   links: { href: string; label: string }[];
   cta: string;
   ctaLabel: string;
+  portalHref: string;
+  portalLabel: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -27,6 +31,9 @@ export function MobileNav({
                 {link.label}
               </Link>
             ))}
+            <Button asChild variant="outline">
+              <Link href={portalHref} onClick={() => setOpen(false)}>{portalLabel}</Link>
+            </Button>
             <Button asChild>
               <Link href={cta} onClick={() => setOpen(false)}>{ctaLabel}</Link>
             </Button>

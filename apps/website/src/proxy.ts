@@ -39,6 +39,9 @@ export async function proxy(request: NextRequest) {
   if (path.startsWith("/portal") && path !== "/portal/login") {
     if (!session) return NextResponse.redirect(new URL("/portal/login", request.url));
   }
+  if (path === "/availability" && !session) {
+    return NextResponse.redirect(new URL("/portal/login?next=/availability", request.url));
+  }
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-noco-host", plan.effectiveHost);

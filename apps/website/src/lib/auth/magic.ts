@@ -4,7 +4,7 @@ import { withTenant } from "@/lib/db";
 import { sendEmail } from "@/lib/email/send";
 import { tenantReplyTo } from "@/lib/email/notify";
 
-export async function issueMagicLink(tenantId: string, email: string, origin: string) {
+export async function issueMagicLink(tenantId: string, email: string, origin: string, next = "") {
   const normalized = email.trim().toLowerCase();
   const user = await withTenant(tenantId, (tx) => tx.user.findFirst({ where: { tenantId, email: normalized } }));
   if (!user) return null;
@@ -19,7 +19,7 @@ export async function issueMagicLink(tenantId: string, email: string, origin: st
       },
     }),
   );
-  const url = `${origin}/api/auth/callback?token=${encodeURIComponent(token)}`;
+  const url = `${origin}/api/auth/callback?token=${encodeURIComponent(token)}${next ? `&next=${encodeURIComponent(next)}` : ""}`;
   const desk = await tenantReplyTo(tenantId);
   const deskLine = [desk.contactPhone, desk.contactEmail].filter(Boolean).join(" · ");
   await sendEmail({

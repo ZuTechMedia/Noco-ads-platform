@@ -74,11 +74,13 @@ export function Shell({
   site,
   dev,
   directory,
+  signedIn,
   children,
 }: {
   site: ResolvedSite;
   dev: boolean;
   directory: DirectoryTenant[];
+  signedIn: boolean;
   children: React.ReactNode;
 }) {
   if (site.type === "unknown") {
@@ -91,9 +93,20 @@ export function Shell({
   }
   const name = site.type === "market" ? site.market.name : site.tenant.name;
   const theme = site.type === "market" ? site.market.themeKey : "hub";
-  const cta = site.type === "market" ? crossSiteHref(dev, site.tenant.hubDomain, `/book/${site.market.slug}`) : "/availability";
-  const ctaLabel = site.type === "market" ? "For businesses" : "Check availability";
-  const nav = linksFor(site).map(([href, label]) => ({ href, label }));
+  const portalHref = site.type === "market"
+    ? crossSiteHref(dev, site.tenant.hubDomain, `/portal/login?next=${encodeURIComponent(crossSiteHref(dev, site.market.domain || site.tenant.hubDomain, "/portal"))}`)
+    : "/portal/login";
+  const cta = signedIn
+    ? site.type === "market"
+      ? crossSiteHref(dev, site.tenant.hubDomain, `/book/${site.market.slug}`)
+      : "/availability"
+    : site.type === "market"
+      ? "/pricing"
+      : portalHref;
+  const ctaLabel = signedIn ? (site.type === "market" ? "For businesses" : "Check availability") : site.type === "market" ? "Pricing" : "Portal login";
+  const nav = linksFor(site)
+    .filter(([href]) => signedIn || href !== "/availability")
+    .map(([href, label]) => ({ href, label }));
   const preview = directory.flatMap((tenant) => [
     { label: tenant.name, domain: tenant.hubDomain },
     ...tenant.markets
@@ -119,11 +132,16 @@ export function Shell({
             ))}
           </nav>
           <div className="flex items-center gap-2">
-            <Button asChild className="hidden sm:inline-flex">
-              <Link href={cta}>{ctaLabel}</Link>
+            <Button asChild variant="outline" className="hidden sm:inline-flex">
+              <Link href={signedIn ? (site.type === "market" ? crossSiteHref(dev, site.tenant.hubDomain, "/portal") : "/portal") : portalHref}>{signedIn ? "Portal" : "Portal login"}</Link>
             </Button>
+            {signedIn || site.type === "market" ? (
+              <Button asChild className="hidden sm:inline-flex">
+                <Link href={cta}>{ctaLabel}</Link>
+              </Button>
+            ) : null}
             <ThemeToggle />
-            <MobileNav links={nav} cta={cta} ctaLabel={ctaLabel} />
+            <MobileNav links={nav} cta={cta} ctaLabel={ctaLabel} portalHref={signedIn ? "/portal" : portalHref} portalLabel={signedIn ? "Portal" : "Portal login"} />
           </div>
         </div>
       </header>
@@ -148,7 +166,7 @@ export function Shell({
               <li><Link href="/how-it-works">How it works</Link></li>
               <li><Link href="/pricing">Pricing</Link></li>
               <li><Link href="/media-kit">Media kit</Link></li>
-              <li><Link href="/availability">Availability</Link></li>
+              {signedIn ? <li><Link href="/availability">Availability</Link></li> : null}
             </ul>
           </div>
           <div className="text-sm">

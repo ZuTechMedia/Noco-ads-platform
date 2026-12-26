@@ -3,6 +3,7 @@ import { requestCategoryAction, reserveAction } from "@/app/actions/public";
 import { ReserveForm, SimpleForm } from "@/components/forms";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { currentSession } from "@/lib/auth/guards";
 import { loadBoard } from "@/lib/booking/service";
 import { effectiveIssueStatus } from "@/lib/catalog";
 import { formatInches, formatMoney, monthName, telHref } from "@/lib/format";
@@ -21,6 +22,7 @@ export default async function BookMarketPage({ params, searchParams }: { params:
   const market = site.tenant.markets.find((item) => item.slug === slug && item.status === "ACTIVE");
   if (!market) redirect("/reserve");
   const waitlist = (await searchParams).waitlist === "1";
+  const session = await currentSession();
   const board = await loadBoard(site.tenant.id);
   const issues = board.issues.filter((issue) => issue.marketId === market.id && effectiveIssueStatus(issue) === "OPEN");
   const products = board.markets.find((item) => item.id === market.id)?.products ?? [];
@@ -43,6 +45,7 @@ export default async function BookMarketPage({ params, searchParams }: { params:
           depositLabel={deposit}
           marketId={market.id}
           marketSlug={market.slug}
+          email={session?.role === "ADVERTISER" ? session.email : ""}
           issues={issues.map((issue) => {
             const face = facesFor(board, market.id, issue.id);
             return {
