@@ -73,8 +73,9 @@ export function adSvg(input: AdCopy & { width: number; height: number; pad: numb
   const bodyLines = wrapText(input.body, bodyChars);
   const quiet = qrBox(width, height);
   const logoSize = Math.round(Math.min(height, width) * 0.16);
+  const logoY = variant === 1 ? pad + Math.round(height * 0.2) : pad;
   const logo = input.logoHref
-    ? `<image href="${input.logoHref}" xlink:href="${input.logoHref}" x="${pad}" y="${pad}" width="${logoSize}" height="${logoSize}" preserveAspectRatio="xMidYMid meet"/>`
+    ? `<rect x="${pad}" y="${logoY}" width="${logoSize}" height="${logoSize}" rx="${Math.round(logoSize * 0.08)}" fill="${input.paper}"/><image href="${input.logoHref}" xlink:href="${input.logoHref}" x="${pad}" y="${logoY}" width="${logoSize}" height="${logoSize}" preserveAspectRatio="xMidYMid meet"/>`
     : "";
   const photo = input.photoHref
     ? `<image href="${input.photoHref}" x="${Math.round(width * 0.55)}" y="${pad}" width="${Math.round(width * 0.4)}" height="${Math.round(height - pad * 2)}" preserveAspectRatio="xMidYMid slice"/>`
@@ -100,7 +101,8 @@ export function adSvg(input: AdCopy & { width: number; height: number; pad: numb
       <rect width="${width}" height="${height}" fill="${input.paper}"/>
       <rect width="${panel}" height="${height}" fill="${input.brand}"/>
       ${photo}
-      ${textBlock(nameLines, pad, pad + nameSize, nameSize, input.paper, "Georgia, serif")}
+      ${logo}
+      ${textBlock(nameLines, pad, pad + logoSize + nameSize, nameSize, input.paper, "Georgia, serif")}
       ${textBlock(wrapText(input.headline || input.business, rightChars), panel + pad, pad + titleSize, titleSize, input.ink, "Georgia, serif")}
       ${textBlock(wrapText(input.body, rightBodyChars), panel + pad, pad + titleSize + bodySize * 4, bodySize, input.ink, "Arial, sans-serif")}
       <text x="${pad}" y="${height - pad}" fill="${input.accent}" font-size="${bodySize}" font-family="Arial, sans-serif">${phone}</text>`;

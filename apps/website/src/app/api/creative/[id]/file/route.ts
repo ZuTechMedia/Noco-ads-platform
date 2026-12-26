@@ -11,7 +11,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const creative = await withTenant(site.tenant.id, (tx) =>
     tx.creative.findFirst({ where: { id, tenantId: site.tenant.id }, include: { placement: { include: { advertiser: true } } } }),
   );
-  if (!creative || ![0, 1, 2].includes(variant)) return new Response("Not found", { status: 404 });
+  if (!creative || ![0, 1, 2, 3].includes(variant)) return new Response("Not found", { status: 404 });
   const session = await currentSession();
   const owns = session && creative.placement.advertiser.userId === session.sub;
   const staff = session && canAdmin(session, site.tenant.id);

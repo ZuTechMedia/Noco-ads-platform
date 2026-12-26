@@ -12,6 +12,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "stripe:products": "tsx scripts/stripe-products.ts",
+    "creative:preview": "tsx scripts/creative-preview.ts",
     "db:rls": "tsx prisma/apply-rls.ts",
     "postinstall": "prisma generate"
   },

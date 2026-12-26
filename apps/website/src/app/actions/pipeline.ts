@@ -13,6 +13,7 @@ import {
   requestPlacementRevision,
   saveBrandOverride,
   saveOnboarding,
+  submitOwnAd,
 } from "@/lib/pipeline/service";
 import { getSite } from "@/lib/tenancy/get-site";
 import type { FormState } from "@/components/forms";
@@ -101,6 +102,24 @@ export async function reviseAdAction(_state: FormState, formData: FormData): Pro
   const result = await requestPlacementRevision(owned.site.tenant.id, owned.placement.id, String(formData.get("note") || ""), author);
   if (!result.ok) return { error: result.error };
   redirect(author === "ADVERTISER" ? `/portal/creative?placement=${owned.placement.id}&revised=1` : `/admin/pipeline/${owned.placement.id}`);
+}
+
+export async function uploadOwnAdAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const owned = await actor(String(formData.get("placementId") || ""));
+  if (!owned) return { error: "That ad is not on this account." };
+  if (effectiveIssueStatus(owned.placement.issue) !== "OPEN" && owned.session.role === "ADVERTISER") {
+    return { error: "This issue is locked for print." };
+  }
+  try {
+    const image = await readImage(formData.get("ownAd"));
+    if (!image) return { error: "Choose a PNG, JPEG, or WebP of the ad." };
+    const author = owned.session.role === "ADVERTISER" ? "ADVERTISER" : "ADMIN";
+    const result = await submitOwnAd(owned.site.tenant.id, owned.placement.id, image.bytes, author);
+    if (!result.ok) return { error: result.error };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "That file could not be read." };
+  }
+  redirect(`/portal/creative?placement=${owned.placement.id}&uploaded=1`);
 }
 
 export async function saveBrandAction(formData: FormData) {

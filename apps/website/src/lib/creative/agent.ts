@@ -1,3 +1,5 @@
+import { colorsFromHtml } from "@/lib/creative/brand-research";
+
 export type AdDraft = {
   headline: string;
   body: string;
@@ -10,6 +12,7 @@ export type BrandHints = {
   description: string;
   color: string;
   image: string;
+  colors: string[];
 };
 
 export function parseBrandHtml(html: string): BrandHints {
@@ -19,7 +22,8 @@ export function parseBrandHtml(html: string): BrandHints {
   );
   const color = normalizeHex(meta(html, "name", "theme-color"));
   const image = meta(html, "property", "og:image");
-  return { title, description, color, image };
+  const colors = [color, ...colorsFromHtml(html)].filter(Boolean);
+  return { title, description, color: colors[0] || "", image, colors: [...new Set(colors)].slice(0, 4) };
 }
 
 export function previewDrafts(input: {

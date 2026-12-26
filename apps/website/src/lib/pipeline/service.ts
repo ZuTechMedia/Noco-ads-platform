@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { draftAdCopy, scrapeWebsite, type BrandHints } from "@/lib/creative/agent";
+import { colorsFromImage, mergeBrandColors } from "@/lib/creative/brand-research";
+import { fitOwnAd, reviewOwnAd, socialFromOwnAd } from "@/lib/creative/own-ad";
 import { renderAdPng, renderSocialPng, suggestedCaptions } from "@/lib/creative/render";
 import { platformLabel, platformsFromUrls, postingSchedule, sizesForPlatforms } from "@/lib/creative/social-pack";
 import { buildZip } from "@/lib/creative/zip";
@@ -271,15 +273,21 @@ export async function generatePlacementAds(tenantId: string, placementId: string
   const placement = await loadPlacementBundle(tenantId, placementId);
   const form = placement?.onboarding;
   if (!placement || !form || form.status !== "SUBMITTED") return { ok: false as const, error: "Submit onboarding before generating ads." };
-  const scraped = (form.scraped as BrandHints | null) || (await scrapeWebsite(form.website));
-  if (scraped && !form.scraped) {
+  const stored = form.scraped as BrandHints | null;
+  const scraped = stored?.colors?.length ? stored : (await scrapeWebsite(form.website)) || stored;
+  if (scraped && scraped !== stored) {
     await withTenant(tenantId, (tx) => tx.onboarding.update({ where: { id: form.id }, data: { scraped: scraped as Prisma.InputJsonValue } }));
   }
   const profile = placement.advertiser.brandProfile ? asBrand(placement.advertiser.brandProfile) : emptyBrand();
   const market = placement.issue.market;
-  const brand = profile.colors[0] || scraped?.color || market.primaryColor;
-  const accent = profile.colors[1] || market.accentColor;
-  const palette = { brand, accent, ink: market.inkColor, paper: market.paperColor };
+  const logoColors = form.logoKey ? await colorsFromImage(await readBuffer(form.logoKey)).catch(() => []) : [];
+  const researched = mergeBrandColors(profile.colors, logoColors, scraped?.colors ?? [], scraped?.color ? [scraped.color] : []);
+  const brand = researched[0] || market.primaryColor;
+  const accent = researched[1] || market.accentColor;
+  const previous = placement.creative?.palette && typeof placement.creative.palette === "object" && !Array.isArray(placement.creative.palette)
+    ? placement.creative.palette as Record<string, unknown>
+    : {};
+  const palette = { brand, accent, ink: market.inkColor, paper: market.paperColor, researched, ...(previous.ownAd ? { ownAd: previous.ownAd } : {}) };
   const copy = await draftAdCopy({
     business: form.businessName || placement.advertiser.businessName,
     offer: form.offer,
@@ -362,9 +370,16 @@ export async function generatePlacementAds(tenantId: string, placementId: string
 }
 
 export async function approvePlacementAd(tenantId: string, placementId: string, variant: number, author: "ADVERTISER" | "ADMIN") {
-  if (![0, 1, 2].includes(variant)) return { ok: false as const, error: "Choose one of the three versions." };
+  if (![0, 1, 2, 3].includes(variant)) return { ok: false as const, error: "Choose one of the versions." };
   const placement = await loadPlacementBundle(tenantId, placementId);
   if (!placement?.creative) return { ok: false as const, error: "The three ads are not ready yet." };
+  if (variant === 3) {
+    try {
+      await readBuffer(`placements/${placement.id}/variant-3.png`);
+    } catch {
+      return { ok: false as const, error: "Upload your own ad before placing it." };
+    }
+  }
   const profile = placement.advertiser.brandProfile ? asBrand(placement.advertiser.brandProfile) : emptyBrand();
   const palette = paletteOf(placement.creative.palette);
   const next = applyBrandSignal(profile, {
@@ -417,6 +432,8 @@ export async function requestPlacementRevision(tenantId: string, placementId: st
   if (trimmed.length < 2) return { ok: false as const, error: "Write what should change." };
   const placement = await loadPlacementBundle(tenantId, placementId);
   if (!placement?.creative) return { ok: false as const, error: "Generate the ads before requesting an edit." };
+  const cycles = placement.creative.revisions.filter((revision) => revision.variant == null && revision.author === "ADVERTISER").length;
+  if (author === "ADVERTISER" && cycles >= 3) return { ok: false as const, error: "Three online revision rounds are already used. Chuck can still make a change from the pipeline." };
   const profile = placement.advertiser.brandProfile ? asBrand(placement.advertiser.brandProfile) : emptyBrand();
   const next = applyBrandSignal(profile, { at: new Date().toISOString(), action: "revise", note: trimmed });
   await withTenant(tenantId, async (tx) => {
@@ -433,6 +450,58 @@ export async function requestPlacementRevision(tenantId: string, placementId: st
   await notifyOwner(tenantId, `Revision requested · ${placement.advertiser.businessName}`, `<p>${trimmed}</p>`);
   await generatePlacementAds(tenantId, placement.id, trimmed);
   return { ok: true as const };
+}
+
+export async function submitOwnAd(tenantId: string, placementId: string, bytes: Buffer, author: "ADVERTISER" | "ADMIN") {
+  const placement = await loadPlacementBundle(tenantId, placementId);
+  const form = placement?.onboarding;
+  if (!placement || !form || form.status !== "SUBMITTED") return { ok: false as const, error: "Submit onboarding before uploading an ad." };
+  const market = placement.issue.market;
+  const paper = market.paperColor;
+  const review = await reviewOwnAd(bytes, placement.product.widthIn, placement.product.heightIn);
+  const fitted = await fitOwnAd(bytes, placement.product.widthIn, placement.product.heightIn, paper);
+  await saveBuffer(`placements/${placement.id}/variant-3.png`, fitted.png);
+  const palette = {
+    ...paletteOf(placement.creative?.palette),
+    brand: review.colors[0] || market.primaryColor,
+    accent: review.colors[1] || market.accentColor,
+    ink: market.inkColor,
+    paper,
+    ownAd: review,
+  };
+  await withTenant(tenantId, (tx) =>
+    tx.creative.upsert({
+      where: { placementId: placement.id },
+      update: { palette, approvedVariant: null, approvedBy: null },
+      create: {
+        tenantId,
+        placementId: placement.id,
+        advertiserId: placement.advertiserId,
+        headline: form.businessName || placement.advertiser.businessName,
+        body: "",
+        offer: form.offer,
+        phone: form.phone,
+        website: form.website,
+        logoKey: form.logoKey,
+        photoKey: form.photoKeys[0] ?? null,
+        palette,
+      },
+    }),
+  );
+  const creative = await withTenant(tenantId, (tx) => tx.creative.findUnique({ where: { placementId: placement.id } }));
+  if (creative) {
+    await withTenant(tenantId, (tx) =>
+      tx.creativeRevision.create({
+        data: { tenantId, creativeId: creative.id, author, note: `Uploaded their own ad. ${review.suggestions.join(" ")}`, variant: 3 },
+      }),
+    );
+  }
+  return { ok: true as const, review };
+}
+
+export async function ownAdSocialPng(placementId: string, width: number, height: number, paper: string) {
+  const bytes = await readBuffer(`placements/${placementId}/variant-3.png`);
+  return socialFromOwnAd(bytes, width, height, paper);
 }
 
 export async function saveBrandOverride(tenantId: string, advertiserId: string, fields: BrandFields) {
@@ -491,7 +560,9 @@ export async function deliverSocialIfReady(tenantId: string, placementId: string
     });
     const files: { name: string; data: Buffer | string }[] = [];
     for (const size of sizes) {
-      const png = await renderSocialPng({
+      const png = placement.creative?.approvedVariant === 3
+        ? await ownAdSocialPng(placement.id, size.width, size.height, placement.issue.market.paperColor)
+        : await renderSocialPng({
         width: size.width,
         height: size.height,
         variant: placement.creative?.approvedVariant ?? 0,
