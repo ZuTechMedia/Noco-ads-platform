@@ -30,7 +30,8 @@ export async function loginAction(_state: FormState & { devLink?: string }, form
   if (site.type === "unknown") return { error: "This domain is not configured." };
   const email = z.string().trim().email().safeParse(formData.get("email"));
   if (!email.success) return { error: "Enter the email on the account." };
-  const issued = await issueMagicLink(site.tenant.id, email.data, await requestOrigin());
+  const next = String(formData.get("next") || "");
+  const issued = await issueMagicLink(site.tenant.id, email.data, await requestOrigin(), next);
   if (!issued) return { error: "No account on this site uses that email." };
   if (process.env.NODE_ENV !== "production") return { ok: true, devLink: issued.url };
   return { ok: true };

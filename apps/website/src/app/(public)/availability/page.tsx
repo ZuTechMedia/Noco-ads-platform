@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { currentSession } from "@/lib/auth/guards";
 import { loadBoard } from "@/lib/booking/service";
 import { formatMoney, monthName } from "@/lib/format";
 import { devPreview, getSite } from "@/lib/tenancy/get-site";
@@ -10,6 +12,8 @@ export const metadata = { title: "Availability" };
 export default async function AvailabilityPage() {
   const site = await getSite();
   if (site.type === "unknown") return null;
+  const session = await currentSession();
+  if (!session || session.tenantId !== site.tenant.id) redirect("/portal/login?next=/availability");
   const [board, dev] = await Promise.all([loadBoard(site.tenant.id), devPreview()]);
   const markets = site.type === "market" ? board.markets.filter((market) => market.id === site.market.id) : board.markets.filter((market) => market.status === "ACTIVE");
   return (

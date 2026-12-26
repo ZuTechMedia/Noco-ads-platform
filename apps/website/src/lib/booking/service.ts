@@ -154,6 +154,11 @@ export async function reserveCategory(input: {
         data: { tenantId: input.tenantId, email, name: input.contactName.trim(), role: "ADVERTISER" },
       }));
 
+    const prior = await tx.advertiser.findFirst({
+      where: { tenantId: input.tenantId, userId: user.id },
+      include: { brandProfile: true },
+      orderBy: { createdAt: "desc" },
+    });
     const advertiser = await tx.advertiser.create({
       data: {
         tenantId: input.tenantId,
@@ -168,6 +173,24 @@ export async function reserveCategory(input: {
         offer: input.offer?.trim() ?? "",
       },
     });
+    if (prior?.brandProfile) {
+      const learned = prior.brandProfile;
+      await tx.brandProfile.create({
+        data: {
+          tenantId: input.tenantId,
+          advertiserId: advertiser.id,
+          colors: learned.colors ?? [],
+          fonts: learned.fonts ?? [],
+          tone: learned.tone,
+          layout: learned.layout,
+          imagery: learned.imagery,
+          offerStyle: learned.offerStyle,
+          notes: learned.notes,
+          adminOverride: false,
+          learned: learned.learned ?? [],
+        },
+      });
+    }
 
     const placement = await tx.placement.create({
       data: {

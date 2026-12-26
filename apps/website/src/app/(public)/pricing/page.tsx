@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { PricingAccount } from "@/components/pricing-account";
+import { currentSession } from "@/lib/auth/guards";
 import { loadBoard } from "@/lib/booking/service";
 import { formatInches, formatMoney } from "@/lib/format";
 import { balanceDueCents } from "@/lib/payments/state";
@@ -8,6 +11,8 @@ export const metadata = { title: "Pricing" };
 export default async function PricingPage() {
   const site = await getSite();
   if (site.type === "unknown") return null;
+  const session = await currentSession();
+  const signedIn = Boolean(session && session.tenantId === site.tenant.id);
   const board = await loadBoard(site.tenant.id);
   const markets = (site.type === "market" ? board.markets.filter((market) => market.id === site.market.id) : board.markets.filter((market) => market.status === "ACTIVE"));
   const deposit = board.tenant?.depositCents ?? site.tenant.depositCents;
@@ -33,6 +38,11 @@ export default async function PricingPage() {
           </section>
         ))}
       </div>
+      {signedIn ? (
+        <p className="mt-8"><Link className="font-semibold text-[var(--brand)]" href="/availability">Check category availability</Link></p>
+      ) : (
+        <PricingAccount />
+      )}
       <p className="mt-8 max-w-2xl text-sm text-muted">The deposit is not refundable. It is credited to the first month, so the balance and the first subscription charge are the size price minus the deposit. Every later month is the full size price. A double uses two spots in the same row, such as 2-3, and never crosses a row.</p>
     </div>
   );

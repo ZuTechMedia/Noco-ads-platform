@@ -10,12 +10,14 @@ export function HubHome({
   dev,
   standardPrice,
   categoryCount,
+  signedIn,
 }: {
   tenant: DirectoryTenant;
   markets: DirectoryMarket[];
   dev: boolean;
   standardPrice: number;
   categoryCount: number;
+  signedIn: boolean;
 }) {
   const active = markets.filter((market) => market.status === "ACTIVE");
   const planned = markets.filter((market) => market.status === "PLANNED");
@@ -35,7 +37,7 @@ export function HubHome({
             {tenant.name} prints one 12×9 postcard for each Fort Collins market and mails it the first week of the month. {categoryCount} local categories share the card. Yours is exclusive.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Button asChild variant="paper" size="lg"><Link href="/availability">Check category availability</Link></Button>
+            <Button asChild variant="paper" size="lg"><Link href={signedIn ? "/availability" : "/portal/login"}>{signedIn ? "Check category availability" : "Portal login"}</Link></Button>
             <Button asChild variant="outline" size="lg" className="border-white/40 text-white"><Link href="/how-it-works">See how it works</Link></Button>
           </div>
         </div>

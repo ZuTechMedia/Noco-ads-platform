@@ -54,11 +54,13 @@ export function ReserveForm({
   issues,
   marketId = "",
   marketSlug = "",
+  email = "",
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   depositLabel: string;
   marketId?: string;
   marketSlug?: string;
+  email?: string;
   issues: {
     id: string;
     label: string;
@@ -111,7 +113,7 @@ export function ReserveForm({
       <div className="grid gap-3 md:grid-cols-2">
         <Field name="businessName" label="Business name" required />
         <Field name="contactName" label="Your name" required />
-        <Field name="email" label="Email" type="email" required />
+        <Field name="email" label="Email" type="email" required defaultValue={email} />
         <Field name="phone" label="Phone on the ad" type="tel" required />
         <Field name="website" label="Website" />
         <Field name="address" label="Street address for directions" />
@@ -130,11 +132,11 @@ export function ReserveForm({
   );
 }
 
-function Field({ name, label, type = "text", required = false }: { name: string; label: string; type?: string; required?: boolean }) {
+function Field({ name, label, type = "text", required = false, defaultValue = "" }: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string }) {
   return (
     <div>
       <Label htmlFor={name}>{label}</Label>
-      <Input className="mt-1" id={name} name={name} type={type} required={required} />
+      <Input className="mt-1" id={name} name={name} type={type} required={required} defaultValue={defaultValue} />
     </div>
   );
 }

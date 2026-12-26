@@ -1,25 +1,29 @@
-"use client";
+import { redirect } from "next/navigation";
+import { PortalLoginForm } from "@/components/portal-login-form";
+import { currentSession } from "@/lib/auth/guards";
+import { safeNext, signHandoff, tenantHosts } from "@/lib/auth/handoff";
+import { devPreview, getSite } from "@/lib/tenancy/get-site";
+import { crossSiteHref } from "@/lib/tenancy/urls";
 
-import { useActionState } from "react";
-import { loginAction } from "@/app/actions/portal";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-
-export default function PortalLoginPage() {
-  const [state, action, pending] = useActionState(loginAction, {});
-  return (
-    <main className="mx-auto max-w-md px-4 py-16">
-      <h1 className="font-serif text-4xl">Advertiser sign-in</h1>
-      <p className="mt-2 text-sm text-muted">We email a one-time link. No password.</p>
-      <form action={action} className="mt-6 grid gap-3">
-        <Label htmlFor="email">Email</Label>
-        <Input id="email" name="email" type="email" required autoComplete="email" />
-        {state.error ? <p role="alert" className="text-sm text-red-800">{state.error}</p> : null}
-        {state.ok ? <p role="status" className="text-sm">Check your inbox for the sign-in link.</p> : null}
-        {state.devLink ? <p className="rounded-xl bg-white p-3 text-sm break-all">Local preview link: <a className="text-[var(--brand)]" href={state.devLink}>{state.devLink}</a></p> : null}
-        <Button type="submit" disabled={pending}>Email me a link</Button>
-      </form>
-    </main>
-  );
+export default async function PortalLoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const site = await getSite();
+  if (site.type === "unknown") return null;
+  const dev = await devPreview();
+  const next = safeNext((await searchParams).next || "", tenantHosts(site.tenant));
+  if (site.type === "market") {
+    const marketPortal = crossSiteHref(dev, site.market.domain || site.tenant.hubDomain, "/portal");
+    redirect(crossSiteHref(dev, site.tenant.hubDomain, `/portal/login?next=${encodeURIComponent(next || marketPortal)}`));
+  }
+  const session = await currentSession();
+  if (session && session.tenantId === site.tenant.id) {
+    if (next.startsWith("http")) {
+      const target = new URL(next);
+      if (target.hostname !== site.tenant.hubDomain) {
+        const token = await signHandoff(session, target.hostname);
+        redirect(`${target.origin}/api/auth/handoff?token=${encodeURIComponent(token)}&next=${encodeURIComponent(target.pathname || "/portal")}`);
+      }
+    }
+    redirect(next.startsWith("/") ? next : "/portal");
+  }
+  return <PortalLoginForm next={next} />;
 }

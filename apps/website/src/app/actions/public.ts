@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { currentSession } from "@/lib/auth/guards";
 import { issueMagicLink } from "@/lib/auth/magic";
 import { joinWaitlist, reserveCategory, completePayment, startFollowupPayment } from "@/lib/booking/service";
 import { withTenant } from "@/lib/db";
@@ -24,6 +25,24 @@ const details = z.object({
   productKey: z.string().min(1),
 });
 
+export async function startAccountAction(_state: FormState & { devLink?: string }, formData: FormData): Promise<FormState & { devLink?: string }> {
+  const site = await getSite();
+  if (site.type === "unknown") return { error: "This domain is not configured." };
+  const email = z.string().trim().email().safeParse(formData.get("email"));
+  const name = z.string().trim().min(2).safeParse(formData.get("name"));
+  if (!email.success || !name.success) return { error: "Enter your name and email." };
+  const normalized = email.data.toLowerCase();
+  const existing = await withTenant(site.tenant.id, (tx) => tx.user.findFirst({ where: { tenantId: site.tenant.id, email: normalized } }));
+  if (existing) return { error: "That email already has an account. Use Portal login to open it." };
+  await withTenant(site.tenant.id, (tx) =>
+    tx.user.create({ data: { tenantId: site.tenant.id, email: normalized, name: name.data, role: "ADVERTISER" } }),
+  );
+  const issued = await issueMagicLink(site.tenant.id, normalized, await requestOrigin(), "/availability");
+  if (!issued) return { error: "The account was created, but the sign-in link could not be sent." };
+  if (process.env.NODE_ENV !== "production") return { ok: true, devLink: issued.url };
+  return { ok: true };
+}
+
 export async function reserveAction(_state: FormState, formData: FormData): Promise<FormState> {
   const human = assertHuman(formData);
   if (human) return { error: human };
@@ -32,6 +51,15 @@ export async function reserveAction(_state: FormState, formData: FormData): Prom
   if (site.type === "unknown") return { error: "This domain is not configured." };
   const parsed = details.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) return { error: "Check the business name, email, and phone." };
+  const session = await currentSession();
+  const email = parsed.data.email.trim().toLowerCase();
+  const existing = await withTenant(site.tenant.id, (tx) => tx.user.findFirst({ where: { tenantId: site.tenant.id, email } }));
+  if (existing && session?.email !== email) {
+    return { error: "That email already has an account. Use Portal login, then reserve with the same email." };
+  }
+  if (session?.role === "ADVERTISER" && session.email !== email) {
+    return { error: "Reserve with the email on the account you signed in with." };
+  }
   const categoryIds = formData.getAll("categoryId").map(String).filter(Boolean);
   const requestedId = String(formData.get("marketId") || "");
   const market = site.type === "market"
