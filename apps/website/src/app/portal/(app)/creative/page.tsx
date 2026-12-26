@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { approveAdAction, reviseAdAction } from "@/app/actions/pipeline";
+import { approveAdAction, reviseAdAction, uploadOwnAdAction } from "@/app/actions/pipeline";
 import { SimpleForm } from "@/components/forms";
 import { PipelineSteps } from "@/components/pipeline-steps";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,7 +13,7 @@ import { redirect } from "next/navigation";
 
 export const metadata = { title: "Choose an ad" };
 
-export default async function CreativePage({ searchParams }: { searchParams: Promise<{ placement?: string; approved?: string; locked?: string; revised?: string }> }) {
+export default async function CreativePage({ searchParams }: { searchParams: Promise<{ placement?: string; approved?: string; locked?: string; revised?: string; uploaded?: string }> }) {
   const [session, site, query] = await Promise.all([currentSession(), getSite(), searchParams]);
   if (!session || site.type === "unknown") redirect("/portal/login");
   const placements = await loadAdvertiserPlacements(site.tenant.id, session.sub);
@@ -35,11 +35,13 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
       <div className="mt-4"><PipelineSteps input={progress} /></div>
       {query.approved ? <p className="mt-4 text-sm" role="status">That version is on the postcard and the print proof.</p> : null}
       {query.revised ? <p className="mt-4 text-sm" role="status">The note is on the revision list, and three updated versions are ready.</p> : null}
+      {query.uploaded ? <p className="mt-4 text-sm" role="status">Your ad is fitted to the slot. Read the notes, then place it if it looks right.</p> : null}
       {query.locked || locked ? <p className="mt-4 text-sm">This issue is locked for print.</p> : null}
       {!placement.depositPaid ? <p className="mt-6">Pay the deposit before the ads are made.</p> : null}
       {placement.depositPaid && placement.onboarding?.status !== "SUBMITTED" ? (
         <p className="mt-6">Submit onboarding first. <Link className="font-semibold text-[var(--brand)]" href={`/portal/onboarding?placement=${placement.id}`}>Open the form</Link></p>
       ) : null}
+      {placement.onboarding?.status === "SUBMITTED" && !locked ? <OwnAdForm placementId={placement.id} palette={placement.creative?.palette} creativeId={placement.creative?.id} approved={placement.creative?.approvedVariant === 3} /> : null}
       {placement.creative ? (
         <>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
@@ -58,10 +60,14 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
           </div>
           <div className="mt-8 max-w-xl">
             <h2 className="font-serif text-2xl">Ask for an edit</h2>
-            <SimpleForm action={reviseAdAction} submit="Send revision">
-              <input type="hidden" name="placementId" value={placement.id} />
-              <Textarea name="note" required placeholder="What should change?" />
-            </SimpleForm>
+            {placement.creative.revisions.filter((revision) => revision.variant == null && revision.author === "ADVERTISER").length >= 3 ? (
+              <p className="mt-2 text-sm">Three online revision rounds are used. Chuck can still change the ad from the pipeline.</p>
+            ) : (
+              <SimpleForm action={reviseAdAction} submit="Send revision">
+                <input type="hidden" name="placementId" value={placement.id} />
+                <Textarea name="note" required placeholder="What should change?" />
+              </SimpleForm>
+            )}
             {placement.creative.revisions.length ? (
               <ol className="mt-4 grid gap-2">
                 {placement.creative.revisions.map((revision) => (
@@ -75,5 +81,33 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
         </>
       ) : placement.onboarding?.status === "SUBMITTED" ? <p className="mt-6">The three versions are still being prepared. Refresh in a moment.</p> : null}
     </div>
+  );
+}
+
+function OwnAdForm({ placementId, palette, creativeId, approved }: { placementId: string; palette: unknown; creativeId?: string; approved: boolean }) {
+  const review = palette && typeof palette === "object" && !Array.isArray(palette) ? (palette as { ownAd?: { suggestions?: string[] } }).ownAd : undefined;
+  return (
+    <section className="mt-8 max-w-xl rounded-2xl bg-white p-5">
+      <h2 className="font-serif text-2xl">Use your own ad</h2>
+      <p className="mt-1 text-sm text-[#5c564e]">Upload a finished ad if you do not want one of the three versions. It is fitted to the slot, and the notes say if the file will print soft or needs room around it.</p>
+      <SimpleForm action={uploadOwnAdAction} submit="Check and fit this ad">
+        <input type="hidden" name="placementId" value={placementId} />
+        <input name="ownAd" type="file" accept="image/png,image/jpeg,image/webp" required />
+      </SimpleForm>
+      {review?.suggestions?.length && creativeId ? (
+        <div className="mt-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/creative/${creativeId}/file?variant=3`} alt="Your fitted ad" className="w-full max-w-xs bg-[var(--paper)]" />
+          <ul className="mt-3 grid gap-2 text-sm">
+            {review.suggestions.map((suggestion) => <li key={suggestion}>{suggestion}</li>)}
+          </ul>
+          <form action={approveAdAction} className="mt-3">
+            <input type="hidden" name="placementId" value={placementId} />
+            <input type="hidden" name="variant" value="3" />
+            <button className="text-sm font-semibold text-[var(--brand)]" type="submit">{approved ? "Your ad is on the postcard" : "Place my ad"}</button>
+          </form>
+        </div>
+      ) : null}
+    </section>
   );
 }

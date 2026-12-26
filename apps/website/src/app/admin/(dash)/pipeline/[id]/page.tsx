@@ -74,11 +74,11 @@ export default async function PipelineDetail({ params }: { params: Promise<{ id:
         <section className="mt-6">
           <h2 className="font-serif text-2xl">Three versions</h2>
           <div className="mt-3 grid gap-3 md:grid-cols-3">
-            {[0, 1, 2].map((variant) => (
+            {[0, 1, 2, ...(placement.creative.palette && typeof placement.creative.palette === "object" && !Array.isArray(placement.creative.palette) && "ownAd" in placement.creative.palette ? [3] : [])].map((variant) => (
               <figure key={variant} className="rounded-xl bg-white p-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/api/creative/${placement.creative?.id}/file?variant=${variant}`} alt={`Version ${variant + 1}`} className="w-full" />
-                <figcaption className="mt-2 text-sm">Version {variant + 1}{placement.creative?.approvedVariant === variant ? " · placed" : ""}</figcaption>
+                <figcaption className="mt-2 text-sm">{variant === 3 ? "Advertiser upload" : `Version ${variant + 1}`}{placement.creative?.approvedVariant === variant ? " · placed" : ""}</figcaption>
                 <form action={approveAdAction}>
                   <input type="hidden" name="placementId" value={placement.id} />
                   <input type="hidden" name="variant" value={variant} />

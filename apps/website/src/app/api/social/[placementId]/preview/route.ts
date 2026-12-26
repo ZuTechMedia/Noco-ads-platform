@@ -2,6 +2,7 @@ import { canPortal, currentSession } from "@/lib/auth/guards";
 import { platformsFromUrls, sizesForPlatforms } from "@/lib/creative/social-pack";
 import { withTenant } from "@/lib/db";
 import { renderSocialPng } from "@/lib/creative/render";
+import { ownAdSocialPng } from "@/lib/pipeline/service";
 import { paidInFull } from "@/lib/pipeline/stages";
 import { getSite } from "@/lib/tenancy/get-site";
 
@@ -36,6 +37,7 @@ export async function renderPlacementSocial(
   height: number,
   variant: number,
 ) {
+  if (variant === 3) return ownAdSocialPng(placement.id, width, height, placement.issue.market.paperColor);
   return renderSocialPng({
     width,
     height,
