@@ -3,13 +3,13 @@ import { withTenant } from "@/lib/db";
 import { formatMoney } from "@/lib/format";
 import { parseSlotConfig } from "@/lib/layout/geometry";
 import { placementSpotLabel } from "@/lib/layout/spots";
-import { paymentsMode } from "@/lib/payments/checkout";
+import { paymentsMode, simulatedPaymentsAllowed } from "@/lib/payments/checkout";
 import { getSite } from "@/lib/tenancy/get-site";
 import { notFound } from "next/navigation";
 
 export const metadata = { title: "Payment" };
 
-export default async function PayPage({ params, searchParams }: { params: Promise<{ paymentId: string }>; searchParams: Promise<{ cancelled?: string; ack?: string }> }) {
+export default async function PayPage({ params, searchParams }: { params: Promise<{ paymentId: string }>; searchParams: Promise<{ cancelled?: string; ack?: string; unavailable?: string }> }) {
   const site = await getSite();
   if (site.type === "unknown") notFound();
   const { paymentId } = await params;
@@ -24,6 +24,8 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   );
   if (!payment) notFound();
   const mode = paymentsMode();
+  const payUnavailable = mode === "simulate" && !simulatedPaymentsAllowed();
+  const desk = [site.tenant.contactPhone, site.tenant.contactEmail].filter(Boolean).join(" · ");
   const config = parseSlotConfig(payment.placement.issue.market.slotConfig);
   const half = payment.placement.occupancies.find((cell) => cell.part === "TOP" || cell.part === "BOTTOM");
   const spot = placementSpotLabel({
@@ -44,7 +46,9 @@ export default async function PayPage({ params, searchParams }: { params: Promis
       {payment.kind === "DEPOSIT" ? <p className="mt-3 text-sm">This {deposit} deposit is not refundable. It holds this category and spot {spot}. It is credited toward the first month. If you back out, the deposit is kept and the spot opens again.</p> : null}
       {payment.kind === "SUBSCRIPTION" ? <p className="mt-3 text-sm">This first charge is the monthly price minus the {deposit} deposit. Every later month is the full price.</p> : null}
       {payment.kind === "BALANCE" ? <p className="mt-3 text-sm">This is the size price minus the {deposit} deposit already paid.</p> : null}
-      {mode === "simulate" ? (
+      {payUnavailable ? (
+        <p role="alert" className="mt-3 text-sm">Online payment is not set up yet. Call or email the desk to finish your reservation{desk ? `: ${desk}` : ""}.</p>
+      ) : mode === "simulate" ? (
         <p className="mt-3 text-sm text-muted">Test mode is on. This button records the same paid or expired state the Stripe webhook would. No card is charged.</p>
       ) : (
         <p className="mt-3 text-sm text-muted">You will continue to Stripe Checkout.</p>
@@ -62,7 +66,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
                 <span>I understand the {deposit} deposit is not refundable. It reserves this category and spot {spot}, and it is credited toward the first month.</span>
               </label>
             ) : null}
-            <button className="w-fit rounded-full bg-[var(--button)] px-5 py-3 text-sm font-semibold text-[var(--button-ink)]" type="submit">{mode === "simulate" ? "Complete test payment" : "Continue to Stripe"}</button>
+            {payUnavailable ? null : <button className="w-fit rounded-full bg-[var(--button)] px-5 py-3 text-sm font-semibold text-[var(--button-ink)]" type="submit">{mode === "simulate" ? "Complete test payment" : "Continue to Stripe"}</button>}
           </form>
           {payment.kind === "DEPOSIT" ? (
             <form action={payAction}><input type="hidden" name="paymentId" value={payment.id} /><input type="hidden" name="outcome" value="expired" /><button className="rounded-full border border-[var(--line)] px-5 py-3 text-sm" type="submit">Cancel before paying</button></form>

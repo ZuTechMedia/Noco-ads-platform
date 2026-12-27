@@ -1,6 +1,10 @@
 import QRCode from "qrcode";
 import sharp from "sharp";
+import { ensureFonts, SANS_FAMILY, SERIF_FAMILY } from "@/lib/creative/fonts";
 import { pixels } from "@/lib/layout/geometry";
+
+// Point fontconfig at the bundled fonts before anything renders text.
+ensureFonts();
 
 export function escapeXml(value: string) {
   return value
@@ -87,10 +91,10 @@ export function adSvg(input: AdCopy & { width: number; height: number; pad: numb
     inner = `
       <rect width="${width}" height="${height}" fill="${input.paper}"/>
       <rect x="0" y="0" width="${width}" height="${Math.round(height * 0.18)}" fill="${input.brand}"/>
-      <text x="${pad}" y="${Math.round(height * 0.12)}" fill="${input.paper}" font-size="${bodySize}" font-family="Georgia, serif">${market}</text>
-      ${textBlock(wrapText(input.offer || input.headline || input.business, titleChars), pad, pad + Math.round(height * 0.28), titleSize, input.ink, "Georgia, serif")}
-      <text x="${pad}" y="${pad + Math.round(height * 0.5)}" fill="${input.ink}" font-size="${bodySize}" font-family="Arial, sans-serif">${business}</text>
-      <text x="${pad}" y="${height - pad}" fill="${input.brand}" font-size="${bodySize}" font-family="Arial, sans-serif">${phone}</text>
+      <text x="${pad}" y="${Math.round(height * 0.12)}" fill="${input.paper}" font-size="${bodySize}" font-family="${SERIF_FAMILY}">${market}</text>
+      ${textBlock(wrapText(input.offer || input.headline || input.business, titleChars), pad, pad + Math.round(height * 0.28), titleSize, input.ink, SERIF_FAMILY)}
+      <text x="${pad}" y="${pad + Math.round(height * 0.5)}" fill="${input.ink}" font-size="${bodySize}" font-family="${SANS_FAMILY}">${business}</text>
+      <text x="${pad}" y="${height - pad}" fill="${input.brand}" font-size="${bodySize}" font-family="${SANS_FAMILY}">${phone}</text>
       ${logo}`;
   } else if (variant === 2) {
     const panel = Math.round(width * (wide ? 0.34 : 0.42));
@@ -103,21 +107,21 @@ export function adSvg(input: AdCopy & { width: number; height: number; pad: numb
       <rect width="${panel}" height="${height}" fill="${input.brand}"/>
       ${photo}
       ${logo}
-      ${textBlock(nameLines, pad, pad + logoSize + nameSize, nameSize, input.paper, "Georgia, serif")}
-      ${textBlock(wrapText(input.headline || input.business, rightChars), panel + pad, pad + titleSize, titleSize, input.ink, "Georgia, serif")}
-      ${textBlock(wrapText(input.body, rightBodyChars), panel + pad, pad + titleSize + bodySize * 4, bodySize, input.ink, "Arial, sans-serif")}
-      <text x="${pad}" y="${height - pad}" fill="${input.accent}" font-size="${bodySize}" font-family="Arial, sans-serif">${phone}</text>`;
+      ${textBlock(nameLines, pad, pad + logoSize + nameSize, nameSize, input.paper, SERIF_FAMILY)}
+      ${textBlock(wrapText(input.headline || input.business, rightChars), panel + pad, pad + titleSize, titleSize, input.ink, SERIF_FAMILY)}
+      ${textBlock(wrapText(input.body, rightBodyChars), panel + pad, pad + titleSize + bodySize * 4, bodySize, input.ink, SANS_FAMILY)}
+      <text x="${pad}" y="${height - pad}" fill="${input.accent}" font-size="${bodySize}" font-family="${SANS_FAMILY}">${phone}</text>`;
   } else {
     inner = `
       <rect width="${width}" height="${height}" fill="${input.paper}"/>
       <rect x="0" y="0" width="${width}" height="${Math.round(height * (wide ? 0.22 : 0.16))}" fill="${input.brand}"/>
-      <text x="${pad + (logo ? Math.round(height * 0.2) : 0)}" y="${Math.round(height * 0.11)}" fill="${input.paper}" font-size="${bodySize}" font-family="Arial, sans-serif">${market}</text>
+      <text x="${pad + (logo ? Math.round(height * 0.2) : 0)}" y="${Math.round(height * 0.11)}" fill="${input.paper}" font-size="${bodySize}" font-family="${SANS_FAMILY}">${market}</text>
       ${logo}
-      ${textBlock(headlineLines, pad, Math.round(height * 0.32), titleSize, input.ink, "Georgia, serif")}
-      ${textBlock(bodyLines, pad, Math.round(height * 0.32) + titleSize * 2, bodySize, input.ink, "Arial, sans-serif")}
+      ${textBlock(headlineLines, pad, Math.round(height * 0.32), titleSize, input.ink, SERIF_FAMILY)}
+      ${textBlock(bodyLines, pad, Math.round(height * 0.32) + titleSize * 2, bodySize, input.ink, SANS_FAMILY)}
       <rect x="${pad}" y="${Math.round(height * 0.62)}" width="${Math.round(width * 0.55)}" height="${Math.round(bodySize * 2.2)}" rx="4" fill="${input.accent}"/>
-      <text x="${pad + 10}" y="${Math.round(height * 0.62) + bodySize * 1.5}" fill="${input.ink}" font-size="${bodySize}" font-family="Arial, sans-serif">${offer || business}</text>
-      <text x="${pad}" y="${height - pad}" fill="${input.brand}" font-size="${bodySize}" font-family="Arial, sans-serif">${phone}</text>`;
+      <text x="${pad + 10}" y="${Math.round(height * 0.62) + bodySize * 1.5}" fill="${input.ink}" font-size="${bodySize}" font-family="${SANS_FAMILY}">${offer || business}</text>
+      <text x="${pad}" y="${height - pad}" fill="${input.brand}" font-size="${bodySize}" font-family="${SANS_FAMILY}">${phone}</text>`;
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -131,6 +135,7 @@ export async function renderAdPng(input: AdCopy & { widthIn: number; heightIn: n
   const width = pixels(input.widthIn + input.bleedIn * 2);
   const height = pixels(input.heightIn + input.bleedIn * 2);
   const bleed = Math.max(0, Math.round((width - pixels(input.widthIn)) / 2));
+  ensureFonts();
   const svg = adSvg({ ...input, width, height, pad: bleed + pixels(0.08) });
   let png = await sharp(Buffer.from(svg)).png().toBuffer();
   if (input.qrUrl) {
@@ -142,6 +147,7 @@ export async function renderAdPng(input: AdCopy & { widthIn: number; heightIn: n
 }
 
 export async function renderSocialPng(input: AdCopy & { width: number; height: number; variant: number }) {
+  ensureFonts();
   const svg = adSvg({ ...input, pad: Math.round(Math.min(input.width, input.height) * 0.06) });
   return sharp(Buffer.from(svg)).resize(input.width, input.height).png().toBuffer();
 }

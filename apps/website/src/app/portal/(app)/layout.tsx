@@ -19,7 +19,7 @@ export default async function PortalLayout({ children }: { children: React.React
               <Link href="/portal/creative">Ads</Link>
               <Link href="/portal/social">Social</Link>
               <Link href="/portal/qr">QR</Link>
-              <Link href="/api/auth/logout">Sign out</Link>
+              <a href="/api/auth/logout">Sign out</a>
             </nav>
             <ThemeToggle />
           </div>

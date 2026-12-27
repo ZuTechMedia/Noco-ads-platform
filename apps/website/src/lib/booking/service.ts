@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "crypto";
-import type { PaymentKind, Placement } from "@prisma/client";
+import { Prisma, type PaymentKind, type Placement } from "@prisma/client";
 import { withTenant, type Tx } from "@/lib/db";
 import { effectiveIssueStatus, publicAdvertiserSelect } from "@/lib/catalog";
 import { blockedCategoryIds } from "@/lib/categories/availability";
@@ -84,6 +84,22 @@ async function ensureTrackingLink(tx: Tx, placement: Pick<Placement, "id" | "ten
   throw new Error("Could not create a tracking link.");
 }
 
+async function createAdvertiserUser(tx: Tx, tenantId: string, email: string, name: string) {
+  // A savepoint keeps the outer transaction usable after a unique violation.
+  await tx.$executeRaw`SAVEPOINT create_user`;
+  try {
+    const created = await tx.user.create({ data: { tenantId, email, name, role: "ADVERTISER" } });
+    await tx.$executeRaw`RELEASE SAVEPOINT create_user`;
+    return created;
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT create_user`;
+    const existing = await tx.user.findFirst({ where: { tenantId, email } });
+    if (!existing) throw error;
+    return existing;
+  }
+}
+
 export async function reserveCategory(input: {
   tenantId: string;
   marketId: string;
@@ -132,7 +148,8 @@ export async function reserveCategory(input: {
       select: { categoryId: true },
     });
     const conflicts = await tx.categoryConflict.findMany({ where: { tenantId: input.tenantId } });
-    const renewals = await renewalBlocks(tx, issue.id);
+    const priorUser = await tx.user.findFirst({ where: { tenantId: input.tenantId, email } });
+    const renewals = await renewalBlocks(tx, issue.id, priorUser?.id);
     const config = parseSlotConfig(market.slotConfig);
     const plan = planAllocation({
       cols: config.cols,
@@ -148,11 +165,10 @@ export async function reserveCategory(input: {
     if (existingUser && existingUser.role !== "ADVERTISER") {
       return { ok: false as const, error: "That email belongs to an admin login. Use the inbox that should see the advertiser portal." };
     }
-    const user =
-      existingUser ??
-      (await tx.user.create({
-        data: { tenantId: input.tenantId, email, name: input.contactName.trim(), role: "ADVERTISER" },
-      }));
+    const user = existingUser ?? (await createAdvertiserUser(tx, input.tenantId, email, input.contactName.trim()));
+    if (user.role !== "ADVERTISER") {
+      return { ok: false as const, error: "That email belongs to an admin login. Use the inbox that should see the advertiser portal." };
+    }
 
     const prior = await tx.advertiser.findFirst({
       where: { tenantId: input.tenantId, userId: user.id },
@@ -308,6 +324,8 @@ export async function completePayment(input: {
   stripeSubscriptionId?: string;
 }) {
   const result = await withTenant(input.tenantId, async (tx) => {
+    // Serialize concurrent deliveries (webhook retries, return-page races) on this payment.
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${input.paymentId} AND "tenantId" = ${input.tenantId} FOR UPDATE`;
     const payment = await tx.payment.findFirst({
       where: { id: input.paymentId, tenantId: input.tenantId },
       include: {
@@ -325,7 +343,34 @@ export async function completePayment(input: {
     if (!payment) return { ok: false as const, error: "Payment not found." };
     if (payment.status === "PAID") {
       const followUp = payment.kind === "DEPOSIT" ? "onboarding" : payment.kind === "BALANCE" || payment.kind === "SUBSCRIPTION" ? "social" : "none";
-      return { ok: true as const, already: true, placementId: payment.placementId, followUp } as const;
+      return { ok: true as const, already: true, transitioned: false, placementId: payment.placementId, followUp } as const;
+    }
+
+    // Money arrived after the hold lapsed and the spot was released. Record it, never drop it silently.
+    if (input.outcome === "completed" && payment.placement.status === "RELEASED") {
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: "PAID",
+          stripeCheckoutSessionId: input.stripeCheckoutSessionId,
+          stripePaymentIntentId: input.stripePaymentIntentId,
+          stripeSubscriptionId: input.stripeSubscriptionId,
+        },
+      });
+      const late = payment.placement;
+      return {
+        ok: true as const,
+        already: false,
+        transitioned: true,
+        late: true,
+        placementId: payment.placementId,
+        notice: null,
+        lateNotice: {
+          subject: `Payment received after hold expired · ${late.advertiser.businessName}: refund or reinstate`,
+          html: `<p>${formatMoney(payment.amountCents)} (${payment.kind}) was paid by ${late.advertiser.businessName} (${late.advertiser.email}) for ${late.product.name} on ${late.issue.market.name}, but the hold had already lapsed and the spot was released. The payment is recorded as PAID. Either refund it in Stripe or reinstate the placement by hand.</p><p>Payment id: ${payment.id}${input.stripePaymentIntentId ? `. Stripe payment intent: ${input.stripePaymentIntentId}` : ""}.</p>`,
+        },
+        followUp: "none",
+      };
     }
 
     const event: PaymentTransition =
@@ -372,8 +417,11 @@ export async function completePayment(input: {
         : input.outcome === "completed" && (payment.kind === "BALANCE" || payment.kind === "SUBSCRIPTION")
           ? "social"
           : "none";
-    return { ok: true as const, already: false, placementId: payment.placementId, notice, followUp };
+    return { ok: true as const, already: false, transitioned: true, late: false, placementId: payment.placementId, notice, lateNotice: null, followUp };
   });
+  if (result.ok && "lateNotice" in result && result.lateNotice) {
+    await notifyOwner(input.tenantId, result.lateNotice.subject, result.lateNotice.html);
+  }
   if (result.ok && "notice" in result && result.notice) {
     await notifyOwner(input.tenantId, result.notice.subject, result.notice.html);
     await sendEmail({
@@ -386,7 +434,7 @@ export async function completePayment(input: {
   }
   if (result.ok && result.followUp === "onboarding") await beginOnboarding(input.tenantId, result.placementId);
   if (result.ok && result.followUp === "social") await deliverSocialIfReady(input.tenantId, result.placementId);
-  if (result.ok && input.outcome === "completed") {
+  if (result.ok && result.transitioned && !("late" in result && result.late) && input.outcome === "completed") {
     await withTenant(input.tenantId, (tx) => renewFromPlacement(tx, result.placementId));
     await withTenant(input.tenantId, async (tx) => {
       const placement = await tx.placement.findFirst({ where: { id: result.placementId }, include: { categories: true } });

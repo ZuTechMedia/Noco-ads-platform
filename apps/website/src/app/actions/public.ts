@@ -3,12 +3,13 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentSession } from "@/lib/auth/guards";
-import { issueMagicLink } from "@/lib/auth/magic";
+import { safeNext, tenantHosts } from "@/lib/auth/handoff";
+import { issueMagicLink, magicLinkResponse } from "@/lib/auth/magic";
 import { joinWaitlist, reserveCategory, completePayment, startFollowupPayment } from "@/lib/booking/service";
 import { withTenant } from "@/lib/db";
 import { notifyOwner } from "@/lib/email/notify";
 import { sendEmail } from "@/lib/email/send";
-import { paymentsMode, createCheckout } from "@/lib/payments/checkout";
+import { paymentsMode, createCheckout, simulatedPaymentsAllowed, stripeClient } from "@/lib/payments/checkout";
 import { assertHuman } from "@/lib/spam";
 import { getSite, requestOrigin } from "@/lib/tenancy/get-site";
 import type { FormState } from "@/components/forms";
@@ -33,14 +34,16 @@ export async function startAccountAction(_state: FormState & { devLink?: string 
   if (!email.success || !name.success) return { error: "Enter your name and email." };
   const normalized = email.data.toLowerCase();
   const existing = await withTenant(site.tenant.id, (tx) => tx.user.findFirst({ where: { tenantId: site.tenant.id, email: normalized } }));
-  if (existing) return { error: "That email already has an account. Use Portal login to open it." };
-  await withTenant(site.tenant.id, (tx) =>
-    tx.user.create({ data: { tenantId: site.tenant.id, email: normalized, name: name.data, role: "ADVERTISER" } }),
-  );
-  const issued = await issueMagicLink(site.tenant.id, normalized, await requestOrigin(), "/availability");
+  if (!existing) {
+    await withTenant(site.tenant.id, (tx) =>
+      tx.user.create({ data: { tenantId: site.tenant.id, email: normalized, name: name.data, role: "ADVERTISER" } }),
+    );
+  }
+  // On a market site the origin is that market, so a relative next lands back on the market.
+  const next = safeNext(String(formData.get("next") || ""), tenantHosts(site.tenant)) || "/availability";
+  const issued = await issueMagicLink(site.tenant.id, normalized, await requestOrigin(), next);
   if (!issued) return { error: "The account was created, but the sign-in link could not be sent." };
-  if (process.env.NODE_ENV !== "production") return { ok: true, devLink: issued.url };
-  return { ok: true };
+  return magicLinkResponse(issued, site.tenant);
 }
 
 export async function reserveAction(_state: FormState, formData: FormData): Promise<FormState> {
@@ -109,7 +112,7 @@ export async function reserveAction(_state: FormState, formData: FormData): Prom
     }
     return { error: result.error };
   }
-  await issueMagicLink(site.tenant.id, result.email, await requestOrigin());
+  await issueMagicLink(site.tenant.id, result.email, await requestOrigin()).catch(() => null);
   const marketName = market.name;
   await notifyOwner(
     site.tenant.id,
@@ -212,6 +215,17 @@ export async function payAction(formData: FormData) {
     redirect(`/pay/${payment.id}?ack=1`);
   }
   if (paymentsMode() === "stripe" && outcome === "completed") {
+    // A second click must not open a second live Checkout for the same payment.
+    if (payment.stripeCheckoutSessionId) {
+      let reuseUrl: string | null = null;
+      try {
+        const existing = await stripeClient().checkout.sessions.retrieve(payment.stripeCheckoutSessionId);
+        if (existing.status === "open" && existing.url) reuseUrl = existing.url;
+      } catch {
+        /* expired, deleted, or another account: make a new session below */
+      }
+      if (reuseUrl) redirect(reuseUrl);
+    }
     const origin = await requestOrigin();
     const session = await createCheckout({
       paymentId: payment.id,
@@ -227,7 +241,21 @@ export async function payAction(formData: FormData) {
       successUrl: `${origin}/pay/return?payment=${payment.id}`,
       cancelUrl: `${origin}/pay/${payment.id}?cancelled=1`,
     });
-    if (session.url) redirect(session.url);
+    if (!session.url) throw new Error("Stripe did not return a checkout URL.");
+    await withTenant(site.tenant.id, (tx) =>
+      tx.payment.update({ where: { id: payment.id }, data: { stripeCheckoutSessionId: session.id } }),
+    );
+    redirect(session.url);
+  }
+  if (outcome === "completed" && paymentsMode() === "simulate" && !simulatedPaymentsAllowed()) {
+    redirect(`/pay/${payment.id}?unavailable=1`);
+  }
+  if (outcome === "expired" && paymentsMode() === "stripe" && payment.stripeCheckoutSessionId) {
+    try {
+      await stripeClient().checkout.sessions.expire(payment.stripeCheckoutSessionId);
+    } catch {
+      /* already expired or completed; the webhook is the source of truth */
+    }
   }
   await completePayment({ tenantId: site.tenant.id, paymentId: payment.id, outcome });
   redirect(`/pay/return?payment=${payment.id}`);
@@ -236,9 +264,20 @@ export async function payAction(formData: FormData) {
 export async function balanceAction(formData: FormData) {
   const site = await getSite();
   if (site.type === "unknown") redirect("/");
+  const session = await currentSession();
+  if (!session) redirect("/portal/login");
   const placementId = String(formData.get("placementId") || "");
-  const kind = formData.get("kind") === "SUBSCRIPTION" ? "SUBSCRIPTION" : "BALANCE";
-  const started = await startFollowupPayment(site.tenant.id, placementId, kind);
+  if (session.role === "ADVERTISER") {
+    const owned = await withTenant(site.tenant.id, (tx) =>
+      tx.placement.findFirst({ where: { id: placementId, tenantId: site.tenant.id, advertiser: { userId: session.sub } }, select: { id: true } }),
+    );
+    if (!owned) redirect(`/portal?error=${encodeURIComponent("That ad is not on your account.")}`);
+  } else if (session.tenantId !== site.tenant.id) {
+    redirect("/portal/login");
+  }
+  // Monthly subscriptions are not offered yet: the Stripe webhook records only
+  // the first checkout, not later invoices, failures, or cancellations.
+  const started = await startFollowupPayment(site.tenant.id, placementId, "BALANCE");
   if (!started.ok) redirect(`/portal?error=${encodeURIComponent(started.error)}`);
   redirect(`/pay/${started.paymentId}`);
 }

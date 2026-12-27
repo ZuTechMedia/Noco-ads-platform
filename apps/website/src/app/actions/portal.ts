@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { issueMagicLink } from "@/lib/auth/magic";
+import { issueMagicLink, magicLinkResponse } from "@/lib/auth/magic";
 import { canPortal, currentSession } from "@/lib/auth/guards";
 import { loadAdvertiserPlacements } from "@/lib/booking/service";
 import { effectiveIssueStatus } from "@/lib/catalog";
@@ -25,16 +25,18 @@ export async function declineRenewalAction(formData: FormData) {
   redirect("/portal");
 }
 
-export async function loginAction(_state: FormState & { devLink?: string }, formData: FormData): Promise<FormState & { devLink?: string }> {
+export async function loginAction(
+  _state: FormState & { devLink?: string; noAccount?: boolean },
+  formData: FormData,
+): Promise<FormState & { devLink?: string; noAccount?: boolean }> {
   const site = await getSite();
   if (site.type === "unknown") return { error: "This domain is not configured." };
   const email = z.string().trim().email().safeParse(formData.get("email"));
   if (!email.success) return { error: "Enter the email on the account." };
   const next = String(formData.get("next") || "");
   const issued = await issueMagicLink(site.tenant.id, email.data, await requestOrigin(), next);
-  if (!issued) return { error: "No account on this site uses that email." };
-  if (process.env.NODE_ENV !== "production") return { ok: true, devLink: issued.url };
-  return { ok: true };
+  if (!issued) return { error: "No account on this site uses that email.", noAccount: true };
+  return magicLinkResponse(issued, site.tenant);
 }
 
 async function ownedPlacement(placementId: string) {

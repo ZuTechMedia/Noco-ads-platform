@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { approveAdAction, reviseAdAction, uploadOwnAdAction } from "@/app/actions/pipeline";
 import { SimpleForm } from "@/components/forms";
+import { ShrinkImages } from "@/components/shrink-images";
 import { PipelineSteps } from "@/components/pipeline-steps";
 import { Textarea } from "@/components/ui/textarea";
 import { currentSession } from "@/lib/auth/guards";
@@ -93,6 +94,7 @@ function OwnAdForm({ placementId, palette, creativeId, approved }: { placementId
       <SimpleForm action={uploadOwnAdAction} submit="Check and fit this ad">
         <input type="hidden" name="placementId" value={placementId} />
         <input name="ownAd" type="file" accept="image/png,image/jpeg,image/webp" required />
+        <ShrinkImages />
       </SimpleForm>
       {review?.suggestions?.length && creativeId ? (
         <div className="mt-4">

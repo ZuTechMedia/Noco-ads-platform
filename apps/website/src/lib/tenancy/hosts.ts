@@ -103,9 +103,11 @@ export function planRequest(input: {
   queryHost?: string | null;
   cookieHost?: string | null;
   defaultHost?: string;
+  previewDefaultHost?: string;
 }): RequestPlan {
   const bare = bareHost(input.hostHeader);
   const local = isLocalHost(bare);
+  const preview = !local && Boolean(input.previewDefaultHost) && bare.endsWith(".vercel.app");
   const proto = input.proto.replace(":", "");
 
   if (bare.startsWith("www.")) {
@@ -114,13 +116,14 @@ export function planRequest(input: {
   if (proto === "http" && !local && bare) {
     return { kind: "redirect-https" };
   }
-  if (local && input.queryHost) {
+  if ((local || preview) && input.queryHost) {
     const chosen = normalizeHost(input.queryHost);
     if (chosen) return { kind: "redirect-clean", setCookie: chosen };
   }
-  if (local) {
+  if (local || preview) {
     const fromCookie = input.cookieHost ? normalizeHost(input.cookieHost) : "";
-    return { kind: "next", effectiveHost: fromCookie || input.defaultHost || "nocoadsco.com", dev: true };
+    const fallback = local ? input.defaultHost || "nocoadsco.com" : input.previewDefaultHost || "nocoadsco.com";
+    return { kind: "next", effectiveHost: fromCookie || fallback, dev: true };
   }
   return { kind: "next", effectiveHost: normalizeHost(bare), dev: false };
 }

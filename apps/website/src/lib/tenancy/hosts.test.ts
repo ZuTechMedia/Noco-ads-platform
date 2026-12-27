@@ -95,4 +95,24 @@ describe("tenant resolution", () => {
       setCookie: "ramroundup.net",
     });
   });
+
+  it("supports vercel preview hosts only when a preview default is given", () => {
+    const host = "noco-abc.vercel.app";
+    expect(planRequest({ hostHeader: host, proto: "https" })).toMatchObject({ kind: "next", effectiveHost: host, dev: false });
+    expect(planRequest({ hostHeader: host, proto: "https", previewDefaultHost: "nocoadsco.com" })).toEqual({
+      kind: "next",
+      effectiveHost: "nocoadsco.com",
+      dev: true,
+    });
+    expect(
+      planRequest({ hostHeader: host, proto: "https", previewDefaultHost: "nocoadsco.com", cookieHost: "ramroundup.net" }),
+    ).toMatchObject({ effectiveHost: "ramroundup.net", dev: true });
+    expect(
+      planRequest({ hostHeader: host, proto: "https", previewDefaultHost: "nocoadsco.com", queryHost: "foothillsflyer.com" }),
+    ).toEqual({ kind: "redirect-clean", setCookie: "foothillsflyer.com" });
+    expect(planRequest({ hostHeader: "example.com", proto: "https", previewDefaultHost: "nocoadsco.com" })).toMatchObject({
+      effectiveHost: "example.com",
+      dev: false,
+    });
+  });
 });

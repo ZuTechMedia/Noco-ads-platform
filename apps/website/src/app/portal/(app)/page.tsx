@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { declineRenewalAction, previewWeekly } from "@/app/actions/portal";
+import { balanceAction } from "@/app/actions/public";
 import { ActivityChart } from "@/components/activity-chart";
 import { PipelineSteps } from "@/components/pipeline-steps";
 import { paidInFull } from "@/lib/pipeline/stages";
+import { effectiveIssueStatus } from "@/lib/catalog";
 import { currentSession } from "@/lib/auth/guards";
 import { loadAdvertiserPlacements } from "@/lib/booking/service";
 import { withTenant } from "@/lib/db";
 import { aggregateEvents, recentDayKeys } from "@/lib/tracking/stats";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatMoney } from "@/lib/format";
 import { getSite } from "@/lib/tenancy/get-site";
 import { redirect } from "next/navigation";
 
@@ -29,6 +31,9 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
     : [];
   const stats = aggregateEvents(events.map((event) => ({ type: event.type, occurredAt: event.occurredAt })), days);
   const color = site.type === "market" ? site.market.primaryColor : site.tenant.primaryColor;
+  const balanceDue = mine.filter(
+    (placement) => placement.status === "HELD" && placement.depositPaid && !paidInFull(placement) && effectiveIssueStatus(placement.issue) === "OPEN",
+  );
   return (
     <div>
       <h1 className="font-serif text-4xl">This week</h1>
@@ -40,6 +45,22 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
               <li key={renewal.id} className="flex flex-wrap items-center justify-between gap-2">
                 <span>{renewal.status} until {formatDateTime(renewal.deadline)}. Pay the deposit or the full price on the next booking to keep it.</span>
                 {renewal.status === "HELD" ? <form action={declineRenewalAction}><input type="hidden" name="id" value={renewal.id} /><button type="submit">I will not renew</button></form> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {balanceDue.length ? (
+        <section className="mt-6 rounded-2xl bg-white p-4">
+          <h2 className="font-serif text-2xl">Balance due</h2>
+          <ul className="mt-3 grid gap-3 text-sm">
+            {balanceDue.map((placement) => (
+              <li key={placement.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span>{placement.issue.market.name} · {placement.product.name} · {formatMoney(Math.max(0, placement.priceCents - placement.depositCents))} due before {formatDateTime(placement.issue.printDeadline)}</span>
+                <form action={balanceAction}>
+                  <input type="hidden" name="placementId" value={placement.id} />
+                  <button className="rounded-full bg-[var(--button)] px-4 py-2 text-sm font-semibold text-[var(--button-ink)]" type="submit">Pay the balance</button>
+                </form>
               </li>
             ))}
           </ul>
