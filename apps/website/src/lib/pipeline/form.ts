@@ -1,8 +1,13 @@
 export function optionalHttpUrl(value: string) {
   const trimmed = value.trim();
   if (!trimmed) return { ok: true as const, value: "" };
+  // Most people type "example.com" or "www.example.com"; assume https for those.
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed.replace(/^\/+/, "")}`;
   try {
-    const url = new URL(trimmed);
+    const url = new URL(withScheme);
+    if ((url.protocol === "http:" || url.protocol === "https:") && !url.hostname.includes(".")) {
+      return { ok: false as const, error: "Enter a full web address, such as https://example.com." };
+    }
     if (url.protocol !== "http:" && url.protocol !== "https:") {
       return { ok: false as const, error: "Use an http or https URL." };
     }
@@ -28,6 +33,7 @@ export type OnboardingInput = {
   categoryIds: string[];
   slotKey: string;
   offer: string;
+  includeQr?: boolean;
 };
 
 export function parseOnboarding(raw: OnboardingInput, categoryCount: number) {
@@ -54,6 +60,7 @@ export function parseOnboarding(raw: OnboardingInput, categoryCount: number) {
     categoryIds: raw.categoryIds,
     slotKey: raw.slotKey.trim(),
     offer: raw.offer.trim(),
+    includeQr: Boolean(raw.includeQr),
   };
 
   if (raw.intent === "draft") return { ok: true as const, intent: "draft" as const, fields };

@@ -95,6 +95,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
               slotKey: form?.slotKey || slots[0]?.key || "",
               categoryIds: form?.categoryIds.length ? form.categoryIds : placement.categories.map((item) => item.categoryId),
               logoOnFile: Boolean(form?.logoKey),
+              includeQr: Boolean(form?.includeQr),
               photoCount: form?.photoKeys.length ?? 0,
             }}
           />

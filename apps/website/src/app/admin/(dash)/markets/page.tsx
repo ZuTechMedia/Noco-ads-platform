@@ -5,13 +5,21 @@ import { getSite } from "@/lib/tenancy/get-site";
 
 export const metadata = { title: "Markets" };
 
-export default async function MarketsAdmin() {
+const ERRORS: Record<string, string> = {
+  "1": "Check the name and the other fields.",
+  domain: "Enter a bare domain such as example.com, with no https:// or path.",
+  taken: "That domain or name is already in use by another site.",
+};
+
+export default async function MarketsAdmin({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const error = ERRORS[(await searchParams).error ?? ""];
   const site = await getSite();
   if (site.type === "unknown") return null;
   const board = await loadBoard(site.tenant.id);
   return (
     <div>
       <h1 className="font-serif text-4xl">Markets</h1>
+      {error ? <p role="alert" className="mt-3 text-sm text-red-800">{error}</p> : null}
       <ul className="mt-4 grid gap-2">
         {board.markets.map((market) => (
           <li key={market.id}><Link href={`/admin/markets/${market.id}`}>{market.name}</Link> <span className="text-sm text-[#5c564e]">{market.status} {market.domain ? `· ${market.domain}` : ""}</span></li>

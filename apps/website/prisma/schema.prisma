@@ -487,6 +487,7 @@ model Onboarding {
   categoryIds  String[]
   slotKey      String           @default("")
   offer        String           @default("")
+  includeQr    Boolean          @default(false)
   logoKey      String?
   photoKeys    String[]
   scraped      Json?
@@ -664,4 +665,15 @@ model EmailMessage {
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
 
   @@index([tenantId, kind])
+}
+
+// Uploaded and generated files (logos, ad PNGs, social zips, printed PDFs).
+// Keys are built on the server from placement and issue ids. Used on Vercel,
+// where the function filesystem is read-only. See src/lib/storage.ts.
+model StoredFile {
+  key       String   @id
+  bytes     Bytes
+  size      Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }

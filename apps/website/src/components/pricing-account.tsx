@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 export function PricingAccount() {
   const [state, action, pending] = useActionState(startAccountAction, {});
   return (
-    <form action={action} className="mt-6 grid max-w-xl gap-3 rounded-2xl border border-[var(--line)] bg-white p-5">
+    <form id="account" action={action} className="mt-6 grid max-w-xl gap-3 rounded-2xl border border-[var(--line)] bg-white p-5">
       <h2 className="font-serif text-2xl">Continue with an account</h2>
       <p className="text-sm text-muted">Create the advertiser account for this email, or sign in if that email already has one. The same login works on the company site and each market site.</p>
       <div>

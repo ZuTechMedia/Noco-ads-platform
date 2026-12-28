@@ -11,15 +11,11 @@ export default async function PortalLayout({ children }: { children: React.React
     <div className="min-h-screen bg-[var(--paper)]">
       <header className="border-b border-[var(--line)] bg-[var(--surface)]">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
-          <p className="font-serif text-xl">Advertiser portal</p>
+          <Link className="font-serif text-xl" href="/">{site.type === "market" ? site.market.name : site.tenant.name}</Link>
           <div className="flex items-center gap-4">
             <nav className="flex flex-wrap gap-4 text-sm">
-              <Link href="/portal">Stats</Link>
-              <Link href="/portal/onboarding">Onboarding</Link>
-              <Link href="/portal/creative">Ads</Link>
-              <Link href="/portal/social">Social</Link>
-              <Link href="/portal/qr">QR</Link>
-              <Link href="/api/auth/logout">Sign out</Link>
+              <Link href="/portal">Your profile</Link>
+              <a href="/api/auth/logout">Sign out</a>
             </nav>
             <ThemeToggle />
           </div>

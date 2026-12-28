@@ -85,6 +85,13 @@ export async function beginOnboarding(tenantId: string, placementId: string) {
   });
   let onboarding = placement.onboarding;
   if (!onboarding) {
+    // A returning business starts from what it submitted last time.
+    const previous = await withTenant(tenantId, (tx) =>
+      tx.onboarding.findFirst({
+        where: { tenantId, status: "SUBMITTED", placementId: { not: placementId }, placement: { advertiser: { userId: placement.advertiser.userId } } },
+        orderBy: { submittedAt: "desc" },
+      }),
+    );
     onboarding = await withTenant(tenantId, (tx) =>
       tx.onboarding.create({
         data: {
@@ -92,11 +99,19 @@ export async function beginOnboarding(tenantId: string, placementId: string) {
           placementId,
           advertiserId: placement.advertiserId,
           businessName: placement.advertiser.businessName,
+          legalName: previous?.legalName ?? "",
           contactName: placement.advertiser.contactName,
           email: placement.advertiser.email,
           phone: placement.advertiser.phone,
-          website: placement.advertiser.website,
-          address: placement.advertiser.address,
+          website: placement.advertiser.website || previous?.website || "",
+          address: placement.advertiser.address || previous?.address || "",
+          facebookUrl: previous?.facebookUrl ?? "",
+          instagramUrl: previous?.instagramUrl ?? "",
+          tiktokUrl: previous?.tiktokUrl ?? "",
+          linkedinUrl: previous?.linkedinUrl ?? "",
+          includeQr: previous?.includeQr ?? false,
+          logoKey: previous?.logoKey ?? null,
+          photoKeys: previous?.photoKeys ?? [],
           offer: placement.advertiser.offer,
           slotKey,
           categoryIds: placement.categories.map((item) => item.categoryId),
@@ -143,6 +158,7 @@ export async function saveOnboarding(
     categoryIds: string[];
     slotKey: string;
     offer: string;
+    includeQr?: boolean;
   },
   files: { logo?: { bytes: Buffer; type: string } | null; photos?: { bytes: Buffer; type: string }[] },
 ) {
@@ -213,6 +229,7 @@ export async function saveOnboarding(
       categoryIds: input.categoryIds,
       slotKey: input.slotKey || current?.slotKey || "",
       offer: input.offer,
+      includeQr: Boolean(input.includeQr),
       logoKey,
       photoKeys,
       status: input.intent === "submit" ? "SUBMITTED" as const : "DRAFT" as const,
@@ -300,7 +317,8 @@ export async function generatePlacementAds(tenantId: string, placementId: string
   const photoHref = await dataHref(form.photoKeys[0]);
   const domain = market.domain || "nocoadsco.com";
   const link = await withTenant(tenantId, (tx) => tx.trackingLink.findUnique({ where: { placementId: placement.id } }));
-  const qrUrl = link ? `https://${domain}/r/${link.code}` : undefined;
+  // QR codes are optional: only print one when the advertiser asked for it.
+  const qrUrl = link && form.includeQr ? `https://${domain}/r/${link.code}` : undefined;
   for (const [variant, draft] of copy.drafts.entries()) {
     const rendered = await renderAdPng({
       variant,

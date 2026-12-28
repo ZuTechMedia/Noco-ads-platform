@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { HOST_COOKIE, SESSION_COOKIE, verifySession } from "@/lib/auth/session";
-import { planRequest } from "@/lib/tenancy/hosts";
+import { bareHost, isLocalHost, planRequest } from "@/lib/tenancy/hosts";
 
 export async function proxy(request: NextRequest) {
   const hostHeader = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "";
@@ -10,6 +10,7 @@ export async function proxy(request: NextRequest) {
     proto,
     queryHost: request.nextUrl.searchParams.get("host"),
     cookieHost: request.cookies.get(HOST_COOKIE)?.value,
+    previewDefaultHost: process.env.VERCEL_ENV === "preview" ? process.env.PREVIEW_DEFAULT_HOST || "nocoadsco.com" : undefined,
   });
   const url = request.nextUrl.clone();
 
@@ -25,7 +26,7 @@ export async function proxy(request: NextRequest) {
   if (plan.kind === "redirect-clean") {
     url.searchParams.delete("host");
     const response = NextResponse.redirect(url);
-    response.cookies.set(HOST_COOKIE, plan.setCookie, { path: "/", sameSite: "lax", httpOnly: true });
+    response.cookies.set(HOST_COOKIE, plan.setCookie, { path: "/", sameSite: "lax", httpOnly: true, secure: !isLocalHost(bareHost(hostHeader)) });
     return response;
   }
 

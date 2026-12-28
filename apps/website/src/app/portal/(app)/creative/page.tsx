@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { approveAdAction, reviseAdAction, uploadOwnAdAction } from "@/app/actions/pipeline";
+import { approveAdAction, reuseAdAction, reviseAdAction, uploadOwnAdAction } from "@/app/actions/pipeline";
 import { SimpleForm } from "@/components/forms";
+import { ShrinkImages } from "@/components/shrink-images";
 import { PipelineSteps } from "@/components/pipeline-steps";
 import { Textarea } from "@/components/ui/textarea";
 import { currentSession } from "@/lib/auth/guards";
@@ -13,7 +14,7 @@ import { redirect } from "next/navigation";
 
 export const metadata = { title: "Choose an ad" };
 
-export default async function CreativePage({ searchParams }: { searchParams: Promise<{ placement?: string; approved?: string; locked?: string; revised?: string; uploaded?: string }> }) {
+export default async function CreativePage({ searchParams }: { searchParams: Promise<{ placement?: string; approved?: string; locked?: string; revised?: string; uploaded?: string; reuse?: string }> }) {
   const [session, site, query] = await Promise.all([currentSession(), getSite(), searchParams]);
   if (!session || site.type === "unknown") redirect("/portal/login");
   const placements = await loadAdvertiserPlacements(site.tenant.id, session.sub);
@@ -28,6 +29,11 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
     socialSent: placement.socialPackage?.status === "SENT",
   };
   const locked = effectiveIssueStatus(placement.issue) !== "OPEN";
+  // Up to 13 earlier approved ads (a year plus one, for seasonal offers).
+  const previousAds = placements
+    .filter((item) => item.id !== placement.id && item.creative?.approvedVariant != null)
+    .sort((a, b) => b.issue.year * 12 + b.issue.month - (a.issue.year * 12 + a.issue.month))
+    .slice(0, 13);
   return (
     <div>
       <h1 className="font-serif text-4xl">Choose an ad</h1>
@@ -40,6 +46,25 @@ export default async function CreativePage({ searchParams }: { searchParams: Pro
       {!placement.depositPaid ? <p className="mt-6">Pay the deposit before the ads are made.</p> : null}
       {placement.depositPaid && placement.onboarding?.status !== "SUBMITTED" ? (
         <p className="mt-6">Submit onboarding first. <Link className="font-semibold text-[var(--brand)]" href={`/portal/onboarding?placement=${placement.id}`}>Open the form</Link></p>
+      ) : null}
+      {placement.onboarding?.status === "SUBMITTED" && !locked && previousAds.length ? (
+        <section className="mt-8 rounded-2xl bg-white p-5">
+          <h2 className="font-serif text-2xl">Run a previous ad again</h2>
+          <p className="mt-1 text-sm text-[#5c564e]">Pick an ad you ran before. It is fitted to this slot, and you approve it like any other version.</p>
+          {query.reuse === "failed" ? <p role="alert" className="mt-2 text-sm text-red-800">That ad could not be reused. Choose another or use one of the new versions.</p> : null}
+          <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+            {previousAds.map((item) => (
+              <form key={item.id} action={reuseAdAction} className="grid gap-2 text-sm">
+                <input type="hidden" name="placementId" value={placement.id} />
+                <input type="hidden" name="fromPlacementId" value={item.id} />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/creative/${item.creative!.id}/file?variant=${item.creative!.approvedVariant}`} alt={`Ad from ${item.issue.month}/${item.issue.year}`} className="w-full bg-[var(--paper)]" />
+                <span>{item.issue.market.name} · {item.issue.month}/{item.issue.year}</span>
+                <button type="submit" className="rounded-full border border-[var(--line)] px-3 py-1">Use this ad</button>
+              </form>
+            ))}
+          </div>
+        </section>
       ) : null}
       {placement.onboarding?.status === "SUBMITTED" && !locked ? <OwnAdForm placementId={placement.id} palette={placement.creative?.palette} creativeId={placement.creative?.id} approved={placement.creative?.approvedVariant === 3} /> : null}
       {placement.creative ? (
@@ -93,6 +118,7 @@ function OwnAdForm({ placementId, palette, creativeId, approved }: { placementId
       <SimpleForm action={uploadOwnAdAction} submit="Check and fit this ad">
         <input type="hidden" name="placementId" value={placementId} />
         <input name="ownAd" type="file" accept="image/png,image/jpeg,image/webp" required />
+        <ShrinkImages />
       </SimpleForm>
       {review?.suggestions?.length && creativeId ? (
         <div className="mt-4">

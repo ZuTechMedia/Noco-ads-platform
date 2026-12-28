@@ -7,6 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { FormState } from "@/components/forms";
+import { ShrinkImages } from "@/components/shrink-images";
+
+const TEXT_FIELDS = [
+  "businessName", "legalName", "contactName", "email", "phone", "website", "address",
+  "facebookUrl", "instagramUrl", "tiktokUrl", "linkedinUrl", "offer",
+] as const;
 
 export function OnboardingForm({
   placementId,
@@ -33,12 +39,23 @@ export function OnboardingForm({
     slotKey: string;
     categoryIds: string[];
     logoOnFile: boolean;
+    includeQr: boolean;
     photoCount: number;
   };
   slots: { key: string; label: string; side: string }[];
   categories: { id: string; name: string }[];
 }) {
-  const [state, action, pending] = useActionState(saveOnboardingAction, {} as FormState);
+  // React resets the form after each action. Keep what was typed as the new
+  // defaults so a validation error does not wipe the customer's answers.
+  const [state, action, pending] = useActionState(
+    async (previous: FormState & { typed?: Record<string, string> }, formData: FormData) => {
+      const typed: Record<string, string> = {};
+      for (const key of TEXT_FIELDS) typed[key] = String(formData.get(key) ?? "");
+      return { ...(await saveOnboardingAction(previous, formData)), typed };
+    },
+    {} as FormState & { typed?: Record<string, string> },
+  );
+  values = { ...values, ...state.typed };
   const [slotKey, setSlotKey] = useState(values.slotKey);
   const [categoryIds, setCategoryIds] = useState(values.categoryIds);
   const front = slots.filter((slot) => slot.side === "FRONT");
@@ -104,6 +121,10 @@ export function OnboardingForm({
         <div className="mt-4">
           <Label htmlFor="offer">Special offer for the month</Label>
           <Textarea id="offer" name="offer" required defaultValue={values.offer} className="mt-1" />
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input className="mt-1" type="checkbox" name="includeQr" defaultChecked={values.includeQr} />
+            <span>Add a QR code to my ad (optional). Customers can scan it to open your website or call you.</span>
+          </label>
         </div>
       </section>
       <section className="rounded-2xl bg-white p-5">
@@ -121,6 +142,7 @@ export function OnboardingForm({
           </div>
         </div>
       </section>
+      <ShrinkImages />
       {state.error ? <p role="alert" className="text-sm text-red-800">{state.error}</p> : null}
       {state.ok ? <p role="status" className="text-sm">Draft saved. The slot and category stay held.</p> : null}
       <div className="flex flex-wrap gap-3">

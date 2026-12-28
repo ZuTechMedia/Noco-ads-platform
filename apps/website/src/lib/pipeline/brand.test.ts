@@ -37,7 +37,7 @@ describe("brand profile and preview generation", () => {
       email: "ada@example.com",
       address: "1 Oak St",
       phone: "9705550100",
-      website: "facebook.com/north",
+      website: "north glass dot com",
       facebookUrl: "",
       instagramUrl: "",
       tiktokUrl: "",

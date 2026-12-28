@@ -5,13 +5,21 @@ import { redirect } from "next/navigation";
 
 export const metadata = { title: "Tenants" };
 
-export default async function TenantsPage() {
+const ERRORS: Record<string, string> = {
+  "1": "Check the name and the other fields.",
+  domain: "Enter a bare domain such as example.com, with no https:// or path.",
+  taken: "That domain or name is already in use by another site.",
+};
+
+export default async function TenantsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const error = ERRORS[(await searchParams).error ?? ""];
   const session = await currentSession();
   if (!session) redirect("/admin/login");
   const tenants = session.role === "SUPERADMIN" ? await bypassDb.tenant.findMany({ orderBy: { name: "asc" }, include: { markets: true } }) : [];
   return (
     <div>
       <h1 className="font-serif text-4xl">Tenants</h1>
+      {error ? <p role="alert" className="mt-3 text-sm text-red-800">{error}</p> : null}
       {session.role !== "SUPERADMIN" ? <p className="mt-2 text-sm">Only a superadmin can add another regional company.</p> : null}
       <ul className="mt-4 grid gap-2">
         {tenants.map((tenant) => <li key={tenant.id}>{tenant.name} · {tenant.hubDomain} · {tenant.markets.length} markets</li>)}

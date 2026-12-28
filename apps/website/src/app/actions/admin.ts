@@ -9,7 +9,24 @@ import { retryStoredEmail } from "@/lib/email/send";
 import { bypassDb, withTenant } from "@/lib/db";
 import { denverNoon, slugify } from "@/lib/format";
 import { DEFAULT_SLOT_CONFIG, derivedSizes, layoutFootprint, parseSlotConfig, slotConfigSchema } from "@/lib/layout/geometry";
-import { getSite } from "@/lib/tenancy/get-site";
+import { getDirectory, getSite } from "@/lib/tenancy/get-site";
+import { normalizeHost } from "@/lib/tenancy/hosts";
+
+/** Normalize a domain typed in admin ("https://www.x.com/" -> "x.com") and reject one already served. */
+async function claimableDomain(raw: string) {
+  const domain = normalizeHost(raw.includes("://") ? raw : raw.trim().split("/")[0] ?? "");
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return { ok: false as const, error: "domain" };
+  const directory = await getDirectory();
+  const taken = directory.some(
+    (tenant) => normalizeHost(tenant.hubDomain) === domain || tenant.markets.some((market) => market.domain && normalizeHost(market.domain) === domain),
+  );
+  if (taken) return { ok: false as const, error: "taken" };
+  return { ok: true as const, domain };
+}
+
+function isUniqueViolation(error: unknown) {
+  return typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002";
+}
 
 async function adminTenant() {
   const [session, site] = await Promise.all([currentSession(), getSite()]);
@@ -70,11 +87,15 @@ export async function createMarket(formData: FormData) {
   const ctx = await adminTenant();
   if (!ctx) redirect("/admin/login");
   const name = String(formData.get("name") || "").trim();
-  const domain = String(formData.get("domain") || "").trim().toLowerCase();
   const city = String(formData.get("city") || "").trim();
-  if (name.length < 2 || !domain.includes(".")) redirect("/admin/markets?error=1");
+  if (name.length < 2) redirect("/admin/markets?error=1");
+  const claimed = await claimableDomain(String(formData.get("domain") || ""));
+  if (!claimed.ok) redirect(`/admin/markets?error=${claimed.error}`);
+  const domain = claimed.domain;
   const slug = slugify(name);
-  const market = await withTenant(ctx.site.tenant.id, async (tx) => {
+  let market: { id: string };
+  try {
+  market = await withTenant(ctx.site.tenant.id, async (tx) => {
     const created = await tx.market.create({
       data: {
         tenantId: ctx.site.tenant.id,
@@ -141,6 +162,10 @@ export async function createMarket(formData: FormData) {
     }
     return created;
   });
+  } catch (error) {
+    if (isUniqueViolation(error)) redirect("/admin/markets?error=taken");
+    throw error;
+  }
   redirect(`/admin/markets/${market.id}`);
 }
 
@@ -157,9 +182,12 @@ export async function createTenant(formData: FormData) {
   const ctx = await adminTenant();
   if (!ctx || ctx.session.role !== "SUPERADMIN") redirect("/admin");
   const name = String(formData.get("name") || "").trim();
-  const hubDomain = String(formData.get("hubDomain") || "").trim().toLowerCase();
   const email = z.string().email().safeParse(formData.get("adminEmail"));
-  if (name.length < 2 || !hubDomain.includes(".") || !email.success) redirect("/admin/tenants?error=1");
+  if (name.length < 2 || !email.success) redirect("/admin/tenants?error=1");
+  const claimed = await claimableDomain(String(formData.get("hubDomain") || ""));
+  if (!claimed.ok) redirect(`/admin/tenants?error=${claimed.error}`);
+  const hubDomain = claimed.domain;
+  try {
   await bypassDb.tenant.create({
     data: {
       slug: slugify(name),
@@ -180,9 +208,13 @@ export async function createTenant(formData: FormData) {
       depositCents: 5000,
       breakEvenSlots: 9,
       categories: { create: STARTER_CATEGORIES.map((category, index) => ({ ...category, sortOrder: index + 1 })) },
-      users: { create: { email: email.data.toLowerCase(), name: "Tenant admin", role: "TENANT_ADMIN" } },
+      users: { create: { email: email.data.trim().toLowerCase(), name: "Tenant admin", role: "TENANT_ADMIN" } },
     },
   });
+  } catch (error) {
+    if (isUniqueViolation(error)) redirect("/admin/tenants?error=taken");
+    throw error;
+  }
   redirect("/admin/tenants");
 }
 

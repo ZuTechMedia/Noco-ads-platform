@@ -24,7 +24,7 @@ export default async function DashLayout({ children }: { children: React.ReactNo
           <p className="font-serif text-xl">{site.tenant.name}</p>
           <nav className="mt-4 grid gap-2 text-sm">
             {links.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}
-            <Link href="/api/auth/logout">Sign out</Link>
+            <a href="/api/auth/logout">Sign out</a>
           </nav>
         </aside>
         <div>{children}</div>

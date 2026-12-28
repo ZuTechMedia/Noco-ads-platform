@@ -214,6 +214,7 @@ describe("reservation exclusivity, webhooks, and tracking", () => {
             id: "cs_test",
             metadata: { paymentId: balance.paymentId, tenantId },
             payment_intent: "pi_test",
+            payment_status: "paid",
           },
         },
       });

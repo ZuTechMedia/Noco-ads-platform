@@ -45,12 +45,21 @@ export function tenantHosts(tenant: { hubDomain: string; markets: { domain: stri
   return [tenant.hubDomain, ...tenant.markets.map((market) => market.domain).filter((domain): domain is string => Boolean(domain))];
 }
 
+function hasUnsafeChars(value: string) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true;
+  }
+  return false;
+}
+
 export function safeNext(value: string | null, hosts: string[]) {
   if (!value) return "";
-  if (value.startsWith("/") && !value.startsWith("//")) return value;
+  if (hasUnsafeChars(value)) return "";
+  if (value.startsWith("/")) return value.startsWith("//") ? "" : value;
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && process.env.NODE_ENV !== "production")) return "";
     if (!hosts.includes(url.hostname)) return "";
     return url.toString();
   } catch {

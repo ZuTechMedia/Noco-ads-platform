@@ -167,9 +167,22 @@ export async function runDailyCycle(now = new Date()) {
   return { issuesCreated: issues, renewalsReleased: released, alerts };
 }
 
-export async function renewalBlocks(tx: Tx, issueId: string) {
+/**
+ * Categories held for next month by returning advertisers. Their own HELD renewals
+ * (`forUserId`) are not blocks for that user, so they can rebook their own category.
+ * Advertiser rows are per booking, so match through every Advertiser the user owns.
+ */
+export async function renewalBlocks(tx: Tx, issueId: string, forUserId?: string) {
+  const own = forUserId ? await tx.advertiser.findMany({ where: { userId: forUserId }, select: { id: true } }) : [];
   const rows = await tx.categoryRenewal.findMany({
-    where: { nextIssueId: issueId, status: { in: ["HELD", "OFFERED", "COMMITTED"] } },
+    where: {
+      nextIssueId: issueId,
+      OR: [
+        // OFFERED means the hold was released to the waitlist, so it blocks everyone.
+        { status: { in: ["OFFERED", "COMMITTED"] } },
+        { status: "HELD", ...(own.length ? { advertiserId: { notIn: own.map((row) => row.id) } } : {}) },
+      ],
+    },
     select: { categoryId: true },
   });
   return rows.map((row) => row.categoryId);
