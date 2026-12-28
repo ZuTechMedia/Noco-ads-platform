@@ -7,10 +7,12 @@ import { tenantReplyTo } from "@/lib/email/notify";
 const RATE_LIMIT_COUNT = 3;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const REUSE_WINDOW_MS = 15 * 60 * 1000;
+/** Minimum gap between two sign-in emails to the same person. */
+export const RESEND_COOLDOWN_SECONDS = 90;
 
 export type MagicLinkIssue =
   | null
-  | { limited: true }
+  | { limited: true; retryAfter?: number }
   | { limited?: false; url: string; user: { id: string; email: string }; status: "SENT" | "FAILED" | "PREVIEW" };
 
 export const RATE_LIMIT_MESSAGE = "Too many sign-in emails. Check your inbox or try again in 10 minutes.";
@@ -19,26 +21,35 @@ export const RATE_LIMIT_MESSAGE = "Too many sign-in emails. Check your inbox or 
 export function magicLinkResponse(
   issued: Exclude<MagicLinkIssue, null>,
   tenant: { contactPhone?: string; contactEmail?: string },
-): { error?: string; ok?: boolean; devLink?: string } {
-  if (issued.limited) return { error: RATE_LIMIT_MESSAGE };
-  if (process.env.NODE_ENV !== "production") return { ok: true, devLink: issued.url };
+): { error?: string; ok?: boolean; devLink?: string; retryAfter?: number } {
+  if (issued.limited) {
+    return issued.retryAfter
+      ? { error: `A sign-in email was just sent. Please check your inbox; you can request another in ${issued.retryAfter} seconds.`, retryAfter: issued.retryAfter }
+      : { error: RATE_LIMIT_MESSAGE };
+  }
+  if (process.env.NODE_ENV !== "production") return { ok: true, devLink: issued.url, retryAfter: RESEND_COOLDOWN_SECONDS };
   if (issued.status !== "SENT") {
     const desk = [tenant.contactPhone, tenant.contactEmail].filter(Boolean).join(" or ");
     return { error: `We could not send the sign-in email.${desk ? ` Please call or email the desk at ${desk}.` : " Please contact the desk."}` };
   }
-  return { ok: true };
+  return { ok: true, retryAfter: RESEND_COOLDOWN_SECONDS };
 }
 
 export async function issueMagicLink(tenantId: string, email: string, origin: string, next = ""): Promise<MagicLinkIssue> {
   const normalized = email.trim().toLowerCase();
   const user = await withTenant(tenantId, (tx) => tx.user.findFirst({ where: { tenantId, email: normalized } }));
   if (!user) return null;
-  const recent = await withTenant(tenantId, (tx) =>
-    tx.magicLink.count({ where: { tenantId, userId: user.id, createdAt: { gte: new Date(Date.now() - RATE_LIMIT_WINDOW_MS) } } }),
+  const [recent, newest] = await withTenant(tenantId, (tx) =>
+    Promise.all([
+      tx.magicLink.count({ where: { tenantId, userId: user.id, createdAt: { gte: new Date(Date.now() - RATE_LIMIT_WINDOW_MS) } } }),
+      tx.magicLink.findFirst({ where: { tenantId, userId: user.id }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    ]),
   );
+  const sinceLast = newest ? (Date.now() - newest.createdAt.getTime()) / 1000 : Infinity;
+  if (sinceLast < RESEND_COOLDOWN_SECONDS) return { limited: true, retryAfter: Math.ceil(RESEND_COOLDOWN_SECONDS - sinceLast) };
   if (recent >= RATE_LIMIT_COUNT) return { limited: true };
   const token = randomBytes(32).toString("base64url");
-  await withTenant(tenantId, (tx) =>
+  const link = await withTenant(tenantId, (tx) =>
     tx.magicLink.create({
       data: {
         tenantId,
@@ -59,6 +70,8 @@ export async function issueMagicLink(tenantId: string, email: string, origin: st
     kind: "MAGIC_LINK",
     replyTo: desk.replyTo,
   });
+  // Only a delivered email starts the cooldown, so a failed send can be retried at once.
+  if (status === "FAILED") await withTenant(tenantId, (tx) => tx.magicLink.deleteMany({ where: { id: link.id } }));
   return { url, user, status };
 }
 

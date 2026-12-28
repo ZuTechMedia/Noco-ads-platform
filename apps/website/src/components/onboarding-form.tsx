@@ -39,6 +39,7 @@ export function OnboardingForm({
     slotKey: string;
     categoryIds: string[];
     logoOnFile: boolean;
+    includeQr: boolean;
     photoCount: number;
   };
   slots: { key: string; label: string; side: string }[];
@@ -120,6 +121,10 @@ export function OnboardingForm({
         <div className="mt-4">
           <Label htmlFor="offer">Special offer for the month</Label>
           <Textarea id="offer" name="offer" required defaultValue={values.offer} className="mt-1" />
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input className="mt-1" type="checkbox" name="includeQr" defaultChecked={values.includeQr} />
+            <span>Add a QR code to my ad (optional). Customers can scan it to open your website or call you.</span>
+          </label>
         </div>
       </section>
       <section className="rounded-2xl bg-white p-5">

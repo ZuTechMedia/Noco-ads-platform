@@ -26,9 +26,9 @@ export async function declineRenewalAction(formData: FormData) {
 }
 
 export async function loginAction(
-  _state: FormState & { devLink?: string; noAccount?: boolean },
+  _state: FormState & { devLink?: string; noAccount?: boolean; retryAfter?: number },
   formData: FormData,
-): Promise<FormState & { devLink?: string; noAccount?: boolean }> {
+): Promise<FormState & { devLink?: string; noAccount?: boolean; retryAfter?: number }> {
   const site = await getSite();
   if (site.type === "unknown") return { error: "This domain is not configured." };
   const email = z.string().trim().email().safeParse(formData.get("email"));

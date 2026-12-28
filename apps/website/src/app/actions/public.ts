@@ -26,7 +26,7 @@ const details = z.object({
   productKey: z.string().min(1),
 });
 
-export async function startAccountAction(_state: FormState & { devLink?: string }, formData: FormData): Promise<FormState & { devLink?: string }> {
+export async function startAccountAction(_state: FormState & { devLink?: string; retryAfter?: number }, formData: FormData): Promise<FormState & { devLink?: string; retryAfter?: number }> {
   const site = await getSite();
   if (site.type === "unknown") return { error: "This domain is not configured." };
   const email = z.string().trim().email().safeParse(formData.get("email"));

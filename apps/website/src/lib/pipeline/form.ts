@@ -33,6 +33,7 @@ export type OnboardingInput = {
   categoryIds: string[];
   slotKey: string;
   offer: string;
+  includeQr?: boolean;
 };
 
 export function parseOnboarding(raw: OnboardingInput, categoryCount: number) {
@@ -59,6 +60,7 @@ export function parseOnboarding(raw: OnboardingInput, categoryCount: number) {
     categoryIds: raw.categoryIds,
     slotKey: raw.slotKey.trim(),
     offer: raw.offer.trim(),
+    includeQr: Boolean(raw.includeQr),
   };
 
   if (raw.intent === "draft") return { ok: true as const, intent: "draft" as const, fields };

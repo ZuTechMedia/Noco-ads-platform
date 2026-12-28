@@ -23,5 +23,7 @@ export async function requestOrigin() {
   if (local) return `http://${host}`;
   const bare = bareHost(host);
   if (bare && resolveSite(bare, await getDirectory()).type !== "unknown") return `https://${bare}`;
+  // A Vercel preview must send people back to the preview, never to the live APP_ORIGIN.
+  if (bare.endsWith(".vercel.app") && process.env.VERCEL_ENV !== "production") return `https://${bare}`;
   return (process.env.APP_ORIGIN || `https://${bare}`).replace(/\/$/, "");
 }

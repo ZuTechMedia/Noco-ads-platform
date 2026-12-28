@@ -16,6 +16,7 @@ import {
   submitOwnAd,
 } from "@/lib/pipeline/service";
 import { getSite } from "@/lib/tenancy/get-site";
+import { readBuffer } from "@/lib/storage";
 import type { FormState } from "@/components/forms";
 
 async function actor(placementId: string) {
@@ -54,6 +55,7 @@ export async function saveOnboardingAction(_state: FormState, formData: FormData
       categoryIds: formData.getAll("categoryId").map(String).filter(Boolean),
       slotKey: String(formData.get("slotKey") || ""),
       offer: String(formData.get("offer") || ""),
+      includeQr: formData.get("includeQr") === "on",
     },
     owned.placement.product.categoryCount,
   );
@@ -120,6 +122,27 @@ export async function uploadOwnAdAction(_state: FormState, formData: FormData): 
     return { error: error instanceof Error ? error.message : "That file could not be read." };
   }
   redirect(`/portal/creative?placement=${owned.placement.id}&uploaded=1`);
+}
+
+/** Run one of this business's earlier approved ads again, fitted to the new slot. */
+export async function reuseAdAction(formData: FormData) {
+  const owned = await actor(String(formData.get("placementId") || ""));
+  if (!owned) redirect("/portal");
+  const back = `/portal/creative?placement=${owned.placement.id}`;
+  if (effectiveIssueStatus(owned.placement.issue) !== "OPEN" && owned.session.role === "ADVERTISER") redirect(`${back}&locked=1`);
+  const source = await actor(String(formData.get("fromPlacementId") || ""));
+  const variant = source?.placement.creative?.approvedVariant;
+  if (!source || variant == null || source.placement.advertiser.userId !== owned.placement.advertiser.userId) redirect(back);
+  let failed = false;
+  try {
+    const bytes = await readBuffer(`placements/${source.placement.id}/variant-${variant}.png`);
+    const author = owned.session.role === "ADVERTISER" ? "ADVERTISER" : "ADMIN";
+    const result = await submitOwnAd(owned.site.tenant.id, owned.placement.id, bytes, author);
+    failed = !result.ok;
+  } catch {
+    failed = true;
+  }
+  redirect(failed ? `${back}&reuse=failed` : `${back}&uploaded=1`);
 }
 
 export async function saveBrandAction(formData: FormData) {

@@ -487,6 +487,7 @@ model Onboarding {
   categoryIds  String[]
   slotKey      String           @default("")
   offer        String           @default("")
+  includeQr    Boolean          @default(false)
   logoKey      String?
   photoKeys    String[]
   scraped      Json?

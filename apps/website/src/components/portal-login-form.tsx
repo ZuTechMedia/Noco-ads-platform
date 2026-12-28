@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { loginAction } from "@/app/actions/portal";
 import { startAccountAction } from "@/app/actions/public";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,8 @@ export function PortalLoginForm({ next }: { next: string }) {
   const typedName = created.name;
   const busy = pending || creating;
   const result = last === "create" ? created : state;
+  const secondsLeft = useCountdown(result.retryAfter ?? 0, result);
+  const waiting = secondsLeft > 0;
   const showCreate = state.noAccount || Boolean(created.error) || Boolean(created.ok);
   return (
     <main className="mx-auto max-w-md px-4 py-16">
@@ -45,14 +47,32 @@ export function PortalLoginForm({ next }: { next: string }) {
             <p className="text-sm">New advertiser? Add your name and we will create your account and email your link.</p>
             <Label htmlFor="name">Your name</Label>
             <Input id="name" name="name" autoComplete="name" minLength={2} defaultValue={typedName} />
-            <Button type="submit" formAction={createAction} disabled={busy}>{creating ? "Creating…" : "Create account"}</Button>
+            <Button type="submit" formAction={createAction} disabled={busy || waiting}>{creating ? "Creating…" : "Create account"}</Button>
           </div>
         ) : null}
         {result.error ? <p role="alert" className="text-sm text-red-800">{result.error}</p> : null}
-        {result.ok ? <p role="status" className="text-sm">Check your inbox for the sign-in link.</p> : null}
+        {result.ok ? (
+          <p role="status" className="rounded-xl bg-white p-3 text-sm">
+            Your login email has been sent. Please check your inbox, and wait five minutes before requesting another.
+          </p>
+        ) : null}
         {result.devLink ? <p className="rounded-xl bg-white p-3 text-sm break-all">Local preview link: <a className="text-[var(--brand)]" href={result.devLink}>{result.devLink}</a></p> : null}
-        <Button type="submit" disabled={busy}>Email me a link</Button>
+        <Button type="submit" disabled={busy || waiting}>{waiting ? `You can request another link in ${secondsLeft}s` : "Email me a link"}</Button>
       </form>
     </main>
   );
+}
+
+/** Counts down from `seconds` each time a new result arrives. */
+function useCountdown(seconds: number, key: object) {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (seconds <= 0) return;
+    const until = Date.now() + seconds * 1000;
+    const tick = () => setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [seconds, key]);
+  return left;
 }
