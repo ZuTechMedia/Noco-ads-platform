@@ -1,4 +1,4 @@
-import { saveGeometry, saveProduct } from "@/app/actions/admin";
+import { saveBackdrop, saveGeometry, saveProduct } from "@/app/actions/admin";
 import { loadBoard } from "@/lib/booking/service";
 import { formatInches, formatMoney } from "@/lib/format";
 import { derivedSizes, explainGeometry, parseSlotConfig } from "@/lib/layout/geometry";
@@ -19,7 +19,19 @@ export default async function MarketAdmin({ params, searchParams }: { params: Pr
   return (
     <div>
       <h1 className="font-serif text-4xl">{market.name}</h1>
-      {error ? <p className="mt-2 text-sm text-red-800">Could not save. Check that the grid fits the card and the price is above the deposit. Geometry is locked while ads are held or paid.</p> : null}
+      {error === "backdrop" ? <p className="mt-2 text-sm text-red-800">Use a site path such as /backdrops/old-town.jpg or a full https:// image link.</p> : null}
+      <form action={saveBackdrop} className="mt-4 grid max-w-lg gap-2 rounded-2xl bg-white p-4">
+        <input type="hidden" name="marketId" value={market.id} />
+        <label className="text-sm">Home page backdrop photo
+          <input name="backdropUrl" defaultValue={market.backdropUrl} placeholder="/backdrops/old-town.jpg" className="mt-1 block h-10 w-full rounded border px-2" />
+        </label>
+        <label className="text-sm">Photo credit (if the license requires one)
+          <input name="backdropCredit" defaultValue={market.backdropCredit} placeholder="Photo: Name, CC BY 4.0, via Wikimedia Commons" className="mt-1 block h-10 w-full rounded border px-2" />
+        </label>
+        <p className="text-xs text-[#5c564e]">A wide local photo shown faded behind the market&apos;s home page. Leave empty for a plain page.</p>
+        <button className="text-left text-sm font-semibold" type="submit">Save backdrop</button>
+      </form>
+      {error && error !== "backdrop" ? <p className="mt-2 text-sm text-red-800">Could not save. Check that the grid fits the card and the price is above the deposit. Geometry is locked while ads are held or paid.</p> : null}
       <p className="mt-3 max-w-2xl text-sm">{geometry.formula}</p>
       <p className="text-sm">{geometry.halfFormula}</p>
       <p className="text-sm text-[#5c564e]">Computed double: {formatInches(sizes.double.widthIn)} × {formatInches(sizes.double.heightIn)}. Computed half: {formatInches(sizes.half.widthIn)} × {formatInches(sizes.half.heightIn)}.</p>

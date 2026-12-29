@@ -49,6 +49,18 @@ export async function saveProduct(formData: FormData) {
   redirect(`/admin/markets/${formData.get("marketId")}`);
 }
 
+/** A market's home-page backdrop photo: a site path such as /backdrops/old-town.jpg or an https URL. */
+export async function saveBackdrop(formData: FormData) {
+  const ctx = await adminTenant();
+  if (!ctx) redirect("/admin/login");
+  const marketId = String(formData.get("marketId") || "");
+  const url = String(formData.get("backdropUrl") || "").trim();
+  const credit = String(formData.get("backdropCredit") || "").trim().slice(0, 300);
+  if (url && !/^(\/[\w./-]+|https:\/\/[^\s"'()]+)$/.test(url)) redirect(`/admin/markets/${marketId}?error=backdrop`);
+  await withTenant(ctx.site.tenant.id, (tx) => tx.market.updateMany({ where: { id: marketId, tenantId: ctx.site.tenant.id }, data: { backdropUrl: url, backdropCredit: credit } }));
+  redirect(`/admin/markets/${marketId}?saved=backdrop`);
+}
+
 export async function saveGeometry(formData: FormData) {
   const ctx = await adminTenant();
   if (!ctx) redirect("/admin/login");

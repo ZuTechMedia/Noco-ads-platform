@@ -55,12 +55,15 @@ export function ReserveForm({
   marketId = "",
   marketSlug = "",
   email = "",
+  saved,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   depositLabel: string;
   marketId?: string;
   marketSlug?: string;
   email?: string;
+  /** A returning business's last details, to fill the form. */
+  saved?: { businessName: string; contactName: string; phone: string; website: string; address: string; offer: string };
   issues: {
     id: string;
     label: string;
@@ -111,16 +114,16 @@ export function ReserveForm({
       </fieldset>
       <CategoryPicker categories={issue.categories} count={product.categories} />
       <div className="grid gap-3 md:grid-cols-2">
-        <Field name="businessName" label="Business name" required />
-        <Field name="contactName" label="Your name" required />
+        <Field name="businessName" label="Business name" required defaultValue={saved?.businessName} />
+        <Field name="contactName" label="Your name" required defaultValue={saved?.contactName} />
         <Field name="email" label="Email" type="email" required defaultValue={email} />
-        <Field name="phone" label="Phone on the ad" type="tel" required />
-        <Field name="website" label="Website" />
-        <Field name="address" label="Street address for directions" />
+        <Field name="phone" label="Phone on the ad" type="tel" required defaultValue={saved?.phone} />
+        <Field name="website" label="Website" defaultValue={saved?.website} />
+        <Field name="address" label="Street address for directions" defaultValue={saved?.address} />
       </div>
       <div>
         <Label htmlFor="offer">Offer</Label>
-        <Textarea id="offer" name="offer" className="mt-1" />
+        <Textarea id="offer" name="offer" className="mt-1" defaultValue={saved?.offer} />
       </div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="agree" required className="mt-1" />

@@ -1,3 +1,4 @@
+import { effectiveIssueStatus } from "@/lib/catalog";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentSession } from "@/lib/auth/guards";
@@ -22,7 +23,7 @@ export default async function AvailabilityPage() {
       <p className="mt-3 max-w-2xl text-muted">Every specialty this company sells, highest lifetime value first. Open means that exact category is free. Held means the $50 deposit has it. Booked means the size is paid. A narrower specialty stays open unless admin marked it as a conflict. The postcard still has 16 physical spots.</p>
       <div className="mt-8 grid gap-8">
         {markets.map((market) => {
-          const issue = board.issues.find((item) => item.marketId === market.id && item.status === "OPEN")
+          const issue = board.issues.find((item) => item.marketId === market.id && effectiveIssueStatus(item) === "OPEN")
             ?? board.issues.filter((item) => item.marketId === market.id).at(-1);
           if (!issue) return null;
           const rows = categoryRows(board, market.id, issue.id, board.conflicts);

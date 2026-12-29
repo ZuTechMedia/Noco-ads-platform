@@ -1,3 +1,4 @@
+import { withTenant } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { requestCategoryAction, reserveAction } from "@/app/actions/public";
 import { ReserveForm, SimpleForm } from "@/components/forms";
@@ -24,6 +25,16 @@ export default async function BookMarketPage({ params, searchParams }: { params:
   const waitlist = (await searchParams).waitlist === "1";
   const session = await currentSession();
   const board = await loadBoard(site.tenant.id);
+  // A returning advertiser starts from the details they used last time.
+  const saved = session?.role === "ADVERTISER"
+    ? await withTenant(site.tenant.id, (tx) =>
+        tx.advertiser.findFirst({
+          where: { tenantId: site.tenant.id, userId: session.sub },
+          orderBy: { createdAt: "desc" },
+          select: { businessName: true, contactName: true, phone: true, website: true, address: true, offer: true },
+        }),
+      )
+    : null;
   const issues = board.issues.filter((issue) => issue.marketId === market.id && effectiveIssueStatus(issue) === "OPEN");
   const products = board.markets.find((item) => item.id === market.id)?.products ?? [];
   const deposit = formatMoney(board.tenant?.depositCents ?? site.tenant.depositCents);
@@ -46,6 +57,7 @@ export default async function BookMarketPage({ params, searchParams }: { params:
           marketId={market.id}
           marketSlug={market.slug}
           email={session?.role === "ADVERTISER" ? session.email : ""}
+          saved={saved ?? undefined}
           issues={issues.map((issue) => {
             const face = facesFor(board, market.id, issue.id);
             return {
