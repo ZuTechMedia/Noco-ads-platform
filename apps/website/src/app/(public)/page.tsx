@@ -29,6 +29,9 @@ export default async function HomePage() {
       />
     );
   }
+  const marketRow = board.markets.find((market) => market.id === site.market.id);
+  const backdrop = marketRow?.backdropUrl ?? "";
+  const backdropCredit = backdrop ? marketRow?.backdropCredit ?? "" : "";
   const issues = board.issues.filter((issue) => issue.marketId === site.market.id);
   const current = consumerIssue(issues);
   const face = current ? facesFor(board, site.market.id, current.id, { consumer: true }) : null;
@@ -47,6 +50,8 @@ export default async function HomePage() {
     }));
   const cardUrl = site.market.domain ? consumerCardUrl(site.market.domain) : "";
   return (
+    <div className="relative isolate">
+      {backdrop ? <MarketBackdrop url={backdrop} /> : null}
     <div className="mx-auto grid max-w-6xl gap-12 px-4 py-10">
       <header>
         <p className="text-xs tracking-[0.18em] uppercase text-muted">{site.market.city} · this month&apos;s card</p>
@@ -65,6 +70,21 @@ export default async function HomePage() {
           Businesses: reserve a category on {site.tenant.name}
         </Link>
       </p>
+      {backdropCredit ? <p className="text-xs text-muted">Background {backdropCredit.charAt(0).toLowerCase() + backdropCredit.slice(1)}</p> : null}
+    </div>
+    </div>
+  );
+}
+
+/** A local photo behind the top of the market page, washed with the paper color so text stays readable. */
+function MarketBackdrop({ url }: { url: string }) {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[60rem] overflow-hidden">
+      <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url("${url}")` }} />
+      <div
+        className="absolute inset-0"
+        style={{ background: "linear-gradient(to bottom, color-mix(in srgb, var(--paper) 74%, transparent) 0%, color-mix(in srgb, var(--paper) 80%, transparent) 30%, color-mix(in srgb, var(--paper) 82%, transparent) 60%, var(--paper) 100%)" }}
+      />
     </div>
   );
 }

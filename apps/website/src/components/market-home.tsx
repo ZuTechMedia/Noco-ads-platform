@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { DirectoryMarket } from "@/lib/tenancy/hosts";
+import { effectiveIssueStatus } from "@/lib/catalog";
 import { formatDate, monthName } from "@/lib/format";
 
 export function MarketHero({ market }: { market: DirectoryMarket }) {
@@ -50,7 +51,7 @@ export function Timeline({
     <ol className="grid gap-3 md:grid-cols-3">
       {issues.map((issue) => (
         <li key={issue.id} className="rounded-2xl border border-[var(--line)] bg-white p-4">
-          <p className="text-xs tracking-wide uppercase text-muted">{issue.status === "OPEN" ? "Open" : issue.status === "LOCKED" ? "Locked" : "Mailed"}</p>
+          <p className="text-xs tracking-wide uppercase text-muted">{issueStatusLabel(issue)}</p>
           <h3 className="mt-1 font-serif text-2xl">{monthName(issue.year, issue.month)}</h3>
           <p className="mt-2 text-sm">Drop {formatDate(issue.dropDate)}</p>
           <p className="text-sm text-muted">Print deadline {formatDate(issue.printDeadline)}</p>
@@ -58,4 +59,10 @@ export function Timeline({
       ))}
     </ol>
   );
+}
+
+/** Past its print deadline an issue reads "Locked" even before the cron flips it. */
+function issueStatusLabel(issue: { status: string; printDeadline: Date }) {
+  const status = effectiveIssueStatus(issue);
+  return status === "OPEN" ? "Open" : status === "LOCKED" ? "Locked" : "Mailed";
 }
